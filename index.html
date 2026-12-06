@@ -519,6 +519,47 @@
       background: rgba(255, 255, 255, 0.25);
     }
 
+    /* Compact Music & Volume Control matching HUD Glass Design */
+    .music-control-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px 4px 4px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--hud-border);
+      background: var(--hud-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .music-toggle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: none;
+      background: rgba(79, 70, 229, 0.45);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.2s;
+    }
+
+    .music-toggle-btn.muted {
+      background: rgba(239, 68, 68, 0.35);
+      opacity: 0.75;
+    }
+
+    .volume-slider {
+      width: 64px;
+      accent-color: #38BDF8;
+      cursor: pointer;
+      height: 4px;
+    }
+
     #radar-container {
       width: 106px;
       height: 106px;
@@ -1229,6 +1270,18 @@
         height: 36px;
         font-size: 15px;
       }
+      .music-control-wrap {
+        height: 36px;
+        padding: 3px 7px 3px 3px;
+      }
+      .music-toggle-btn {
+        width: 28px;
+        height: 28px;
+        font-size: 14px;
+      }
+      .volume-slider {
+        width: 46px;
+      }
       .scroll-counter-badge {
         padding: 6px 10px;
         font-size: 12px;
@@ -1285,6 +1338,9 @@
 
   <!-- CANVAS 3D THREE.JS -->
   <canvas id="game-canvas"></canvas>
+
+  <!-- CONTAINER AUDIO STREAM SUARA ASLI TEMAN (WEBRTC PEERJS) -->
+  <div id="remote-audio-container" style="display:none;"></div>
 
   <!-- TOAST NOTIFICATION BANNER -->
   <div id="toast-banner">
@@ -1388,6 +1444,11 @@
             <span>📜</span>
             <span id="hud-scroll-count">0 / 4 Pos</span>
           </div>
+          <!-- Kontrol Musik Belajar (ON/OFF & Volume) -->
+          <div class="music-control-wrap" title="Musik Latar Belajar & Suara Ombak (ON/OFF & Volume)">
+            <button type="button" class="music-toggle-btn" id="btn-music-toggle" onclick="toggleBackgroundMusic()" title="Nyalakan / Matikan Musik">🎵</button>
+            <input type="range" id="music-volume-slider" class="volume-slider" min="0" max="100" value="45" oninput="setMusicVolume(this.value)" title="Atur Volume Musik">
+          </div>
           <button class="icon-btn" onclick="openTeleportModal()" title="Peta Pos Cerita (Teleport)">🗺️</button>
           <button class="icon-btn" onclick="openWardrobeModal()" title="Ganti Kostum Avatar">👕</button>
           <button class="icon-btn" onclick="openLeaderboardModal()" title="Podium & Peringkat">🏆</button>
@@ -1432,9 +1493,9 @@
       <div class="mobile-buttons">
         <button class="touch-btn touch-btn-cam" id="btn-cam-left" title="Putar Kamera Kiri">↺</button>
         <button class="touch-btn touch-btn-cam" id="btn-cam-right" title="Putar Kamera Kanan">↻</button>
-        <button class="touch-btn touch-btn-voice" id="btn-voice-ptt" title="Tahan untuk Walkie-Talkie">
+        <button class="touch-btn touch-btn-voice" id="btn-voice-ptt" title="Tahan untuk Berbicara Langsung (Live Voice)">
           <span>🎙️</span>
-          <span class="touch-btn-sub">VOICE</span>
+          <span class="touch-btn-sub">LIVE MIC</span>
         </button>
         <button class="touch-btn touch-btn-jump" id="btn-jump" title="Lompat">
           <span>⬆️</span>
@@ -1977,6 +2038,8 @@
       playerHat: 'none',
       score: 0,
       completedStations: new Set(),
+      // Menyimpan hasil jawaban asli per soal (true/false) untuk nilai sertifikat yang real
+      quizResults: { timun_mas: {}, malin_kundang: {}, sangkuriang: {} },
       stationScores: { timun_mas: 0, malin_kundang: 0, sangkuriang: 0 },
       partyMembers: [],
       nearbyStation: null,
@@ -1986,8 +2049,182 @@
       quizTimeLeft: 30,
       quizAnswered: false,
       mqttClient: null,
-      remotePlayers: {}
+      remotePlayers: {},
+      // Live Voice Chat (PeerJS WebRTC)
+      peer: null,
+      peerId: null,
+      localStream: null,
+      knownPeers: new Map(), // peerId -> playerName
+      activeCalls: new Map(),
+      isTalking: false
     };
+
+    /* =========================================================================
+       2B. SISTEM MUSIK BELAJAR & SUARA OMBAK PANTAI (WEB AUDIO API)
+       ========================================================================= */
+    const StudyAudio = {
+      ctx: null,
+      masterGain: null,
+      waveGain: null,
+      isPlaying: false,
+      volume: 0.45,
+      loopTimer: null,
+      step: 0,
+      // Progresi akor lo-fi santai & nyaman untuk membaca (Cmaj7 - Am7 - Fmaj7 - G6)
+      chords: [
+        [261.63, 329.63, 392.00, 493.88],
+        [220.00, 261.63, 329.63, 392.00],
+        [174.61, 220.00, 261.63, 329.63],
+        [196.00, 246.94, 293.66, 329.63]
+      ],
+      init() {
+        if (this.ctx) return;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.volume;
+        this.masterGain.connect(this.ctx.destination);
+        this.startOceanAmbience();
+      },
+      startOceanAmbience() {
+        // Sintesis suara deburan ombak pantai yang lembut & menenangkan
+        const bufferSize = this.ctx.sampleRate * 4;
+        const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          data[i] = (lastOut + (0.02 * white)) / 1.02;
+          lastOut = data[i];
+          data[i] *= 2.4;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        noise.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 340;
+
+        this.waveGain = this.ctx.createGain();
+        this.waveGain.gain.value = 0.09;
+
+        // Modulasi LFO agar suara ombak pasang-surut alami
+        const lfo = this.ctx.createOscillator();
+        const lfoGain = this.ctx.createGain();
+        lfo.frequency.value = 0.14;
+        lfoGain.gain.value = 0.06;
+        lfo.connect(lfoGain);
+        lfoGain.connect(this.waveGain.gain);
+
+        noise.connect(filter);
+        filter.connect(this.waveGain);
+        this.waveGain.connect(this.masterGain);
+
+        noise.start();
+        lfo.start();
+      },
+      playSoftNote(freq, startTime, duration, gainLevel = 0.09) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const noteGain = this.ctx.createGain();
+        const filter = this.ctx.createBiquadFilter();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1100, startTime);
+
+        noteGain.gain.setValueAtTime(0.0001, startTime);
+        noteGain.gain.exponentialRampToValueAtTime(gainLevel, startTime + 0.08);
+        noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+        osc.connect(filter);
+        filter.connect(noteGain);
+        noteGain.connect(this.masterGain);
+
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.05);
+      },
+      start() {
+        try {
+          this.init();
+          if (!this.ctx) return;
+          if (this.ctx.state === 'suspended') this.ctx.resume();
+          if (this.isPlaying) return;
+          this.isPlaying = true;
+          this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.15);
+
+          const tick = () => {
+            if (!this.isPlaying) return;
+            const chord = this.chords[Math.floor(this.step / 4) % this.chords.length];
+            const noteIdx = this.step % 4;
+            const now = this.ctx.currentTime;
+            // Nada arpeggio lembut + bass pelan di ketukan pertama
+            this.playSoftNote(chord[noteIdx], now, 1.4, 0.075);
+            if (noteIdx === 0) {
+              this.playSoftNote(chord[0] / 2, now, 2.8, 0.06);
+            }
+            this.step++;
+          };
+          tick();
+          this.loopTimer = setInterval(tick, 720);
+          this.updateUI();
+        } catch (e) {}
+      },
+      stop() {
+        this.isPlaying = false;
+        clearInterval(this.loopTimer);
+        if (this.ctx && this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.12);
+        }
+        this.updateUI();
+      },
+      setVolume(val) {
+        this.volume = Math.max(0, Math.min(1, val / 100));
+        if (this.ctx && this.masterGain && this.isPlaying) {
+          this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.08);
+        }
+        if (this.volume === 0 && this.isPlaying) {
+          this.stop();
+        } else if (this.volume > 0 && !this.isPlaying && state.started) {
+          this.start();
+        }
+        this.updateUI();
+      },
+      updateUI() {
+        const btn = document.getElementById('btn-music-toggle');
+        if (!btn) return;
+        if (this.isPlaying && this.volume > 0) {
+          btn.textContent = '🎵';
+          btn.classList.remove('muted');
+        } else {
+          btn.textContent = '🔇';
+          btn.classList.add('muted');
+        }
+      }
+    };
+
+    function toggleBackgroundMusic() {
+      if (StudyAudio.isPlaying) {
+        StudyAudio.stop();
+        showToast('🔇 Musik latar dimatikan', '🎵');
+      } else {
+        const slider = document.getElementById('music-volume-slider');
+        if (Number(slider.value) === 0) {
+          slider.value = 45;
+          StudyAudio.volume = 0.45;
+        }
+        StudyAudio.start();
+        showToast('🎵 Musik santai pantai & belajar dinyalakan', '🌊');
+      }
+    }
+
+    function setMusicVolume(val) {
+      StudyAudio.setVolume(Number(val));
+    }
 
     const COSTUME_COLORS = [
       { name: 'Merah Berani', hex: '#EF4444' },
@@ -2087,17 +2324,107 @@
       updatePlayerAvatarAppearance();
       renderScoreboard();
 
-      // Connect MQTT multiplayer if Team/Teacher mode
+      // Nyalakan musik latar santai pantai otomatis saat mulai bermain
+      StudyAudio.start();
+
+      // Connect MQTT & PeerJS Live Voice if Team/Teacher mode
       if (state.mode !== 'personal') {
+        initPeerVoice();
         initMultiplayerMQTT();
       }
 
-      showToast(`Selamat datang, ${state.playerName}! Kunjungi 4 Pos Narrative Text!`, '📖');
+      showToast(`Selamat datang di Pantai Narrative Text, ${state.playerName}!`, '🏖️');
     }
 
     /* =========================================================================
-       4. MULTIPLAYER SYNC (MQTT OVER WEBSOCKET WITH SAFE FALLBACK)
+       4. MULTIPLAYER SYNC (MQTT) & REAL LIVE VOICE CHAT (PEERJS WEBRTC)
        ========================================================================= */
+    function initPeerVoice() {
+      try {
+        if (typeof Peer === 'undefined' || state.peer) return;
+        const cleanRoom = state.roomCode.replace(/[^A-Z0-9]/gi, '');
+        const myPeerId = `rc9_${cleanRoom}_${Math.random().toString(36).slice(2, 8)}`;
+        const peer = new Peer(myPeerId, { debug: 0 });
+
+        peer.on('open', (id) => {
+          state.peer = peer;
+          state.peerId = id;
+          publishPlayerState();
+        });
+
+        // Terima panggilan suara masuk secara otomatis dan putar suara asli teman
+        peer.on('call', (call) => {
+          const callerName = (call.metadata && call.metadata.name) || 'Teman Sekelas';
+          call.answer(state.localStream || undefined);
+          attachRemoteAudioStream(call, callerName);
+        });
+
+        peer.on('error', () => {
+          // Tetap aman jika jaringan memblokir STUN/PeerServer
+        });
+      } catch (e) {}
+    }
+
+    function attachRemoteAudioStream(call, callerName) {
+      if (state.activeCalls.has(call.peer)) return;
+      state.activeCalls.set(call.peer, call);
+
+      call.on('stream', (remoteStream) => {
+        const container = document.getElementById('remote-audio-container');
+        let audioEl = document.getElementById(`audio_${call.peer}`);
+        if (!audioEl) {
+          audioEl = document.createElement('audio');
+          audioEl.id = `audio_${call.peer}`;
+          audioEl.autoplay = true;
+          audioEl.playsInline = true;
+          container.appendChild(audioEl);
+        }
+        audioEl.srcObject = remoteStream;
+        audioEl.play().catch(() => {});
+        showVoiceBanner(`🔊 Terhubung suara langsung dengan ${callerName}`);
+      });
+
+      call.on('close', () => {
+        state.activeCalls.delete(call.peer);
+        const audioEl = document.getElementById(`audio_${call.peer}`);
+        if (audioEl) audioEl.remove();
+      });
+    }
+
+    async function ensureMicrophoneAccess() {
+      if (state.localStream) return state.localStream;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Perangkat ini tidak mendukung mikrofon browser.', '🎙️');
+        return null;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+        state.localStream = stream;
+        // Sambungkan stream mikrofon ke semua teman yang sudah ada di room
+        callAllKnownPeers();
+        return stream;
+      } catch (err) {
+        showToast('Izin mikrofon ditolak. Aktifkan izin mic di browser untuk Live Voice.', '🎙️');
+        return null;
+      }
+    }
+
+    function callAllKnownPeers() {
+      if (!state.peer || !state.localStream) return;
+      state.knownPeers.forEach((peerName, remotePeerId) => {
+        if (remotePeerId === state.peerId || state.activeCalls.has(remotePeerId)) return;
+        try {
+          const call = state.peer.call(remotePeerId, state.localStream, {
+            metadata: { name: state.playerName }
+          });
+          if (call) attachRemoteAudioStream(call, peerName);
+        } catch (e) {}
+      });
+    }
+
     function initMultiplayerMQTT() {
       try {
         if (typeof mqtt === 'undefined') return;
@@ -2116,7 +2443,7 @@
           state.mqttClient = client;
           client.subscribe(`${topicBase}/#`);
           publishPlayerState();
-          addChatMessage('Sistem', `Terhubung ke Room Kelas ${state.roomCode}!`);
+          addChatMessage('Sistem', `Terhubung ke Room Kelas ${state.roomCode}! (Live Voice & Chat aktif)`);
         });
 
         client.on('message', (topic, message) => {
@@ -2127,13 +2454,22 @@
             if (topic.endsWith('/chat')) {
               addChatMessage(payload.name, payload.text);
             } else if (topic.endsWith('/state')) {
+              if (payload.peerId && payload.peerId !== state.peerId) {
+                const isNewPeer = !state.knownPeers.has(payload.peerId);
+                state.knownPeers.set(payload.peerId, payload.name);
+                if (isNewPeer) {
+                  // Balas state agar teman baru tahu peerId kita juga
+                  publishPlayerState();
+                  if (state.localStream) callAllKnownPeers();
+                }
+              }
+
               const existing = state.partyMembers.find(m => m.id === payload.senderId);
               if (existing) {
                 existing.score = payload.score;
                 existing.color = payload.color;
                 existing.name = payload.name;
               } else {
-                // Replace a bot slot if real player joins
                 const botIdx = state.partyMembers.findIndex(m => m.isBot);
                 const newMember = { id: payload.senderId, name: payload.name, color: payload.color, score: payload.score, isBot: false };
                 if (botIdx !== -1) state.partyMembers[botIdx] = newMember;
@@ -2141,18 +2477,17 @@
               }
               renderScoreboard();
             } else if (topic.endsWith('/voice')) {
-              showVoiceBanner(`${payload.name} sedang berbicara via Walkie-Talkie...`);
+              if (payload.speaking) {
+                showVoiceBanner(`🎙️ ${payload.name} sedang berbicara langsung...`);
+              }
             }
           } catch (e) {}
         });
 
         client.on('error', () => {
-          // Graceful offline fallback
           client.end();
         });
-      } catch (err) {
-        // Continue smoothly offline
-      }
+      } catch (err) {}
     }
 
     function publishPlayerState() {
@@ -2160,6 +2495,7 @@
       const topic = `roblox_cerdas_narrative_9smp/${state.roomCode}/state`;
       state.mqttClient.publish(topic, JSON.stringify({
         senderId: state.mqttClient.options.clientId,
+        peerId: state.peerId,
         name: state.playerName,
         color: state.playerColor,
         score: state.score
@@ -2354,7 +2690,40 @@
 
     function startStationQuiz() {
       state.quizIndex = 0;
+      // Reset hasil soal untuk pos ini agar nilai akhir selalu real & tidak terduplikasi saat mengulang
+      if (state.activeStation && state.quizResults[state.activeStation.id]) {
+        state.quizResults[state.activeStation.id] = {};
+        recalculateRealScore();
+      }
       renderQuizQuestion();
+    }
+
+    function recalculateRealScore() {
+      const m = getRealLearningMetrics();
+      const guideBonus = state.completedStations.has('guide') ? 10 : 0;
+      // Skor leaderboard = nilai real (0-100) + bonus pengantar
+      state.score = m.finalGrade + guideBonus;
+      state.stationScores.timun_mas = m.tmCorrect;
+      state.stationScores.malin_kundang = m.mkCorrect;
+      state.stationScores.sangkuriang = m.skCorrect;
+      renderScoreboard();
+    }
+
+    function getRealLearningMetrics() {
+      const countTrue = (obj) => Object.values(obj || {}).filter(Boolean).length;
+      const tmCorrect = countTrue(state.quizResults.timun_mas);
+      const mkCorrect = countTrue(state.quizResults.malin_kundang);
+      const skCorrect = countTrue(state.quizResults.sangkuriang);
+      const totalCorrect = tmCorrect + mkCorrect + skCorrect;
+      const totalQuestions = 15;
+      const finalGrade = Math.round((totalCorrect / totalQuestions) * 100);
+
+      let predikat = 'PERLU BIMBINGAN (D)';
+      if (finalGrade >= 88) predikat = 'SANGAT BAIK / MASTER READER (A)';
+      else if (finalGrade >= 75) predikat = 'BAIK / GREAT READER (B)';
+      else if (finalGrade >= 60) predikat = 'CUKUP / GOOD LEARNER (C)';
+
+      return { tmCorrect, mkCorrect, skCorrect, totalCorrect, totalQuestions, finalGrade, predikat };
     }
 
     function renderQuizQuestion() {
@@ -2422,12 +2791,15 @@
       const expCard = document.getElementById('quiz-explanation');
       const isCorrect = selectedIdx === qObj.answer;
 
+      // Catat kebenaran jawaban secara real per soal
+      if (state.quizResults[station.id]) {
+        state.quizResults[station.id][state.quizIndex] = isCorrect;
+      }
+      recalculateRealScore();
+
       if (isCorrect) {
-        const bonus = state.quizTimeLeft > 15 ? 25 : 20;
-        state.score += bonus;
-        state.stationScores[station.id] = Math.min(5, (state.stationScores[station.id] || 0) + 1);
-        expCard.innerHTML = `<strong style="color:#10B981;">✅ Jawaban Benar! (+${bonus} Poin)</strong><br>${qObj.explanation}`;
-        showToast(`Benar! +${bonus} Poin Reading`, '🌟');
+        expCard.innerHTML = `<strong style="color:#10B981;">✅ Jawaban Benar!</strong><br>${qObj.explanation}`;
+        showToast(`Benar! Nilai Reading saat ini: ${getRealLearningMetrics().finalGrade}/100`, '🌟');
       } else {
         const msg = selectedIdx === -1 ? '⏰ Waktu Habis!' : '❌ Kurang Tepat!';
         expCard.innerHTML = `<strong style="color:#F43F5E;">${msg}</strong><br>${qObj.explanation}`;
@@ -2435,7 +2807,6 @@
 
       expCard.style.display = 'block';
       document.getElementById('btn-quiz-next').style.display = 'block';
-      renderScoreboard();
       publishPlayerState();
     }
 
@@ -2615,28 +2986,43 @@
       // Description
       ctx.fillStyle = '#E2E8F0';
       ctx.font = '600 17px Nunito, sans-serif';
-      ctx.fillText('Telah berpartisipasi aktif dalam Petualangan Reading Narrative Text 3D', w / 2, 322);
+      ctx.fillText('Telah menyelesaikan evaluasi Reading Comprehension Narrative Text 3D', w / 2, 316);
       ctx.fillStyle = '#A5B4FC';
-      ctx.font = 'bold 17px Nunito, sans-serif';
-      ctx.fillText('Materi: Timun Mas, Malin Kundang, dan Sangkuriang', w / 2, 352);
+      ctx.font = 'bold 16px Nunito, sans-serif';
+      ctx.fillText('Materi Kelas 9 SMP: Timun Mas, Malin Kundang, dan Sangkuriang', w / 2, 344);
 
-      // Score Badge
-      const predikat = state.score >= 250 ? 'MASTER READER' : (state.score >= 120 ? 'GREAT EXPLORER' : 'ACTIVE LEARNER');
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
-      ctx.fillRect(w / 2 - 190, 382, 380, 54);
-      ctx.strokeStyle = '#10B981';
+      // Real Learning Score & Breakdown
+      const m = getRealLearningMetrics();
+      const badgeColor = m.finalGrade >= 75 ? '#10B981' : (m.finalGrade >= 60 ? '#F59E0B' : '#EF4444');
+      const badgeBg = m.finalGrade >= 75 ? 'rgba(16, 185, 129, 0.2)' : (m.finalGrade >= 60 ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)');
+
+      ctx.fillStyle = badgeBg;
+      ctx.fillRect(w / 2 - 260, 366, 520, 62);
+      ctx.strokeStyle = badgeColor;
       ctx.lineWidth = 2;
-      ctx.strokeRect(w / 2 - 190, 382, 380, 54);
+      ctx.strokeRect(w / 2 - 260, 366, 520, 62);
 
-      ctx.fillStyle = '#6EE7B7';
-      ctx.font = '900 20px Nunito, sans-serif';
-      ctx.fillText(`SKOR: ${state.score} POIN  •  ${predikat}`, w / 2, 416);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 22px Nunito, sans-serif';
+      ctx.fillText(`NILAI AKHIR: ${m.finalGrade} / 100  (${m.totalCorrect}/${m.totalQuestions} Benar)`, w / 2, 394);
+      ctx.fillStyle = '#FDE68A';
+      ctx.font = '800 14px Nunito, sans-serif';
+      ctx.fillText(`PREDIKAT: ${m.predikat}`, w / 2, 417);
+
+      // Per-Story Real Breakdown
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '700 14px Nunito, sans-serif';
+      ctx.fillText(
+        `Rincian Nilai:  Timun Mas (${m.tmCorrect}/5)   •   Malin Kundang (${m.mkCorrect}/5)   •   Sangkuriang (${m.skCorrect}/5)`,
+        w / 2,
+        456
+      );
 
       // Footer
       const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
       ctx.fillStyle = '#94A3B8';
-      ctx.font = '600 14px Nunito, sans-serif';
-      ctx.fillText(`Room: ${state.roomCode}  |  Pos Selesai: ${state.completedStations.size}/4  |  Tanggal: ${today}`, w / 2, 488);
+      ctx.font = '600 13px Nunito, sans-serif';
+      ctx.fillText(`Room: ${state.roomCode}  |  Pos Selesai: ${state.completedStations.size}/4  |  Tanggal: ${today}`, w / 2, 496);
     }
 
     function downloadCertificatePDF() {
@@ -2665,429 +3051,576 @@
     }
 
     /* =========================================================================
-       7. THREE.JS 3D ROBLOX-STYLE WORLD ENGINE
+       7. THREE.JS 3D REALISTIC BEACHFRONT WORLD ENGINE
        ========================================================================= */
     let scene, camera, renderer;
     let playerGroup, torsoMesh, leftArm, rightArm, leftLeg, rightLeg, hatGroup;
     let stationMeshes = [];
     let floatingCrystals = [];
+    let oceanMesh = null;
+    let oceanGeoRef = null;
+    let foamMesh = null;
+    let palmFrondGroups = [];
+    let cloudGroups = [];
+    let seagullGroups = [];
 
     // Movement & Camera State
     const keys = { w: false, a: false, s: false, d: false };
     const joyVec = { x: 0, y: 0 };
+    let camYaw = 0;
+    let camPitch = 0.28;
     let playerVelY = 0;
     let isGrounded = true;
     let walkTime = 0;
-    let camYaw = 0;
-    let camPitch = 0.32;
     let isDraggingCam = false;
     let lastPointerX = 0;
     let lastPointerY = 0;
 
-    function initThreeWorld() {
+    function createSandTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f3d5a5';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Subtle coastal sand grains & ripples
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * 256;
+        const y = Math.random() * 256;
+        const shade = Math.random() > 0.5 ? 'rgba(255, 248, 225, 0.38)' : 'rgba(194, 148, 92, 0.25)';
+        ctx.fillStyle = shade;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(16, 16);
+      return tex;
+    }
+
+    function createTextSprite(message, bgColor, borderColor) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bgColor || 'rgba(15, 23, 42, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(16, 16, 480, 96, 26);
+      ctx.fill();
+
+      ctx.strokeStyle = borderColor || '#38BDF8';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 42px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(message, 256, 66);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(6.5, 1.65, 1);
+      return sprite;
+    }
+
+    function initThreeJS() {
       const canvas = document.getElementById('game-canvas');
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0f172a);
-      scene.fog = new THREE.FogExp2(0x0f172a, 0.011);
+      scene.background = new THREE.Color(0x7dd3fc);
+      scene.fog = new THREE.FogExp2(0xbae6fd, 0.0085);
 
-      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 250);
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 350);
+
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-      // Lighting
-      const ambient = new THREE.AmbientLight(0xcbd5e1, 0.75);
-      scene.add(ambient);
+      // Coastal Daylight Lighting
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0xd9a86c, 0.85);
+      hemiLight.position.set(0, 60, 0);
+      scene.add(hemiLight);
 
-      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.1);
-      dirLight.position.set(30, 50, 25);
-      dirLight.castShadow = true;
-      dirLight.shadow.mapSize.width = 1024;
-      dirLight.shadow.mapSize.height = 1024;
-      scene.add(dirLight);
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+      sunLight.position.set(45, 55, -45);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 10;
+      sunLight.shadow.camera.far = 180;
+      const d = 55;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
 
-      // Stylized Ground Plaza
-      const groundGeo = new THREE.PlaneGeometry(140, 140);
-      const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
-      const ground = new THREE.Mesh(groundGeo, groundMat);
-      ground.rotation.x = -Math.PI / 2;
-      ground.receiveShadow = true;
-      scene.add(ground);
+      // Warm Tropical Sun Sphere
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(6, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      sunMesh.position.set(85, 68, -110);
+      scene.add(sunMesh);
 
-      // Grid lines for Roblox-style baseplate feel
-      const gridHelper = new THREE.GridHelper(120, 40, 0x4f46e5, 0x334155);
-      gridHelper.position.y = 0.02;
-      scene.add(gridHelper);
+      // Sandy Beach Ground (Island/Shoreline Area)
+      const sandGeo = new THREE.PlaneGeometry(140, 120, 24, 24);
+      const sandMat = new THREE.MeshStandardMaterial({
+        map: createSandTexture(),
+        roughness: 0.92,
+        metalness: 0.02
+      });
+      const sandGround = new THREE.Mesh(sandGeo, sandMat);
+      sandGround.rotation.x = -Math.PI / 2;
+      sandGround.position.set(0, 0, 12);
+      sandGround.receiveShadow = true;
+      scene.add(sandGround);
 
-      // Center Spawn Pad
-      const padGeo = new THREE.CylinderGeometry(4.5, 5, 0.3, 24);
-      const padMat = new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: 0x1e1b4b });
-      const spawnPad = new THREE.Mesh(padGeo, padMat);
-      spawnPad.position.y = 0.15;
-      scene.add(spawnPad);
+      // Wet Sand Shoreline Strip
+      const wetSand = new THREE.Mesh(
+        new THREE.PlaneGeometry(180, 10),
+        new THREE.MeshStandardMaterial({ color: 0xc8a16e, roughness: 0.35, metalness: 0.1 })
+      );
+      wetSand.rotation.x = -Math.PI / 2;
+      wetSand.position.set(0, 0.02, -31);
+      wetSand.receiveShadow = true;
+      scene.add(wetSand);
 
-      // Build 4 Narrative Text Story Stations
+      // Animated Turquoise Ocean Surface (North side, z < -32)
+      oceanGeoRef = new THREE.PlaneGeometry(280, 140, 48, 28);
+      const oceanMat = new THREE.MeshStandardMaterial({
+        color: 0x0284c7,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.18,
+        roughness: 0.18,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.9,
+        flatShading: true
+      });
+      oceanMesh = new THREE.Mesh(oceanGeoRef, oceanMat);
+      oceanMesh.rotation.x = -Math.PI / 2;
+      oceanMesh.position.set(0, -0.15, -100);
+      scene.add(oceanMesh);
+
+      // Shoreline Seafoam Strip
+      foamMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, 2.4),
+        new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.72 })
+      );
+      foamMesh.rotation.x = -Math.PI / 2;
+      foamMesh.position.set(0, 0.05, -32.2);
+      scene.add(foamMesh);
+
+      // Central Wooden Compass Plaza on the Beach
+      const plaza = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.5, 6.0, 0.25, 24),
+        new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 })
+      );
+      plaza.position.set(0, 0.12, 0);
+      plaza.receiveShadow = true;
+      scene.add(plaza);
+
+      const plazaRing = new THREE.Mesh(
+        new THREE.RingGeometry(4.6, 5.1, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide })
+      );
+      plazaRing.rotation.x = -Math.PI / 2;
+      plazaRing.position.set(0, 0.26, 0);
+      scene.add(plazaRing);
+
+      // Build Beach Scenery, 4 Narrative Text Stations, and Player Avatar
+      buildBeachEnvironment();
       buildStations();
-
-      // Decorative Low-Poly Trees & Mountains around perimeter
-      buildEnvironmentProps();
-
-      // Build Roblox-style Blocky Player Avatar
       buildPlayerAvatar();
 
       window.addEventListener('resize', onWindowResize);
-      setupControls();
-    }
-
-    function createTextSprite(text, bgColor = '#1e293b', borderColor = '#818cf8') {
-      const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 128;
-      const ctx = c.getContext('2d');
-
-      ctx.fillStyle = bgColor;
-      ctx.beginPath();
-      ctx.roundRect(16, 20, 480, 88, 24);
-      ctx.fill();
-      ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 6;
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 34px Nunito, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(text, 256, 65);
-
-      const tex = new THREE.CanvasTexture(c);
-      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
-      const sprite = new THREE.Sprite(mat);
-      sprite.scale.set(7.5, 1.9, 1);
-      return sprite;
     }
 
     function buildStations() {
+      stationMeshes = [];
+      floatingCrystals = [];
+
       STATIONS_DATA.forEach(st => {
         const group = new THREE.Group();
         group.position.set(st.pos.x, 0, st.pos.z);
 
-        // Glowing Platform Ring
-        const baseGeo = new THREE.CylinderGeometry(3.8, 4.2, 0.4, 24);
-        const baseMat = new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.4, metalness: 0.2 });
-        const base = new THREE.Mesh(baseGeo, baseMat);
-        base.position.y = 0.2;
+        // Wooden/Stone Coastal Base Platform
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(3.6, 4.1, 0.55, 20),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+        );
+        base.position.y = 0.27;
         base.receiveShadow = true;
+        base.castShadow = true;
         group.add(base);
 
-        // Thematic 3D Landmark per Story
+        // Glowing Theme Ring
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(3.75, 0.14, 12, 36),
+          new THREE.MeshBasicMaterial({ color: st.color })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.58;
+        group.add(ring);
+
+        // Themed 3D Landmark per Narrative Story
         if (st.id === 'timun_mas') {
-          // Golden Cucumber Orb
-          const orb = new THREE.Mesh(
-            new THREE.SphereGeometry(1.3, 16, 16),
-            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.4 })
+          // Golden Cucumber Shrine
+          const cucumber = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.65, 0.65, 2.3, 14),
+            new THREE.MeshStandardMaterial({
+              color: 0xfbbf24,
+              emissive: 0xd97706,
+              emissiveIntensity: 0.35,
+              metalness: 0.35,
+              roughness: 0.25
+            })
           );
-          orb.scale.set(0.85, 1.35, 0.85);
-          orb.position.y = 2.6;
-          group.add(orb);
-          floatingCrystals.push(orb);
+          cucumber.position.y = 2.4;
+          cucumber.rotation.z = 0.25;
+          cucumber.castShadow = true;
+          group.add(cucumber);
+          floatingCrystals.push(cucumber);
         } else if (st.id === 'malin_kundang') {
-          // Stylized Wooden Ship Hull
+          // Malin Kundang's Wooden Merchant Ship
           const hull = new THREE.Mesh(
-            new THREE.BoxGeometry(3.6, 1.1, 1.8),
-            new THREE.MeshStandardMaterial({ color: 0x92400e })
+            new THREE.BoxGeometry(2.6, 0.9, 4.2),
+            new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
           );
-          hull.position.y = 1.6;
+          hull.position.y = 1.05;
+          hull.castShadow = true;
           group.add(hull);
+
           const mast = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.12, 0.12, 3.2),
-            new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+            new THREE.CylinderGeometry(0.1, 0.12, 3.2, 8),
+            new THREE.MeshStandardMaterial({ color: 0x451a03 })
           );
-          mast.position.y = 3.2;
+          mast.position.y = 2.6;
           group.add(mast);
+
           const sail = new THREE.Mesh(
             new THREE.BoxGeometry(1.8, 1.8, 0.1),
-            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3 })
+            new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x38bdf8, emissiveIntensity: 0.2 })
           );
-          sail.position.set(0.6, 3.4, 0);
+          sail.position.set(0, 3.2, 0.15);
           group.add(sail);
           floatingCrystals.push(sail);
         } else if (st.id === 'sangkuriang') {
-          // Mount Tangkuban Perahu (Inverted Boat Mountain)
-          const mount = new THREE.Mesh(
-            new THREE.ConeGeometry(2.6, 2.8, 6),
+          // Mount Tangkuban Perahu (Stylized Inverted Boat Peak)
+          const mountain = new THREE.Mesh(
+            new THREE.ConeGeometry(2.1, 2.8, 6),
             new THREE.MeshStandardMaterial({ color: 0x059669, flatShading: true })
           );
-          mount.position.y = 1.8;
-          group.add(mount);
-          const boatTop = new THREE.Mesh(
-            new THREE.BoxGeometry(2.4, 0.7, 1.2),
-            new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x047857, emissiveIntensity: 0.35 })
-          );
-          boatTop.position.y = 3.5;
-          group.add(boatTop);
-          floatingCrystals.push(boatTop);
-        } else {
-          // Guide Monument Crystal
+          mountain.position.y = 1.8;
+          group.add(mountain);
+
           const crystal = new THREE.Mesh(
-            new THREE.OctahedronGeometry(1.2),
-            new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4f46e5, emissiveIntensity: 0.5 })
+            new THREE.OctahedronGeometry(0.75),
+            new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.45 })
           );
-          crystal.position.y = 2.6;
+          crystal.position.y = 3.8;
           group.add(crystal);
           floatingCrystals.push(crystal);
+        } else {
+          // Pos 0: Floating Knowledge Crystal
+          const book = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.15),
+            new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4f46e5, emissiveIntensity: 0.45 })
+          );
+          book.position.y = 2.6;
+          group.add(book);
+          floatingCrystals.push(book);
         }
 
         // Floating Label Sprite
-        const label = createTextSprite(`${st.icon} ${st.name}`, 'rgba(15, 23, 42, 0.92)', st.themeHex);
-        label.position.y = 5.4;
-        group.add(label);
+        const labelSprite = createTextSprite(`${st.icon} ${st.shortName}`, 'rgba(15, 23, 42, 0.9)', st.themeHex);
+        labelSprite.position.y = 5.4;
+        group.add(labelSprite);
 
         scene.add(group);
-        stationMeshes.push({ station: st, group });
+        stationMeshes.push(group);
       });
     }
 
-    function buildEnvironmentProps() {
-      const treePositions = [
-        [-32, -26], [-25, -30], [28, -28], [35, -18],
-        [-36, 18], [36, 20], [-20, 32], [22, 34]
+    function createPalmTree(x, z, scale = 1, leanAngle = 0.14) {
+      const palm = new THREE.Group();
+      palm.position.set(x, 0, z);
+      palm.scale.setScalar(scale);
+
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x854d0e, roughness: 0.9 });
+      let currY = 0;
+      let currX = 0;
+
+      // Segmented leaning coconut trunk
+      for (let i = 0; i < 6; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32 - i * 0.03, 0.38 - i * 0.03, 1.45, 7),
+          trunkMat
+        );
+        currY += 1.3;
+        currX += leanAngle * (i * 0.25);
+        seg.position.set(currX, currY - 0.65, 0);
+        seg.rotation.z = -leanAngle * (i * 0.18);
+        seg.castShadow = true;
+        palm.add(seg);
+      }
+
+      // Coconut cluster & swaying frond crown
+      const crown = new THREE.Group();
+      crown.position.set(currX, currY, 0);
+
+      const coconutMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 });
+      for (let c = 0; c < 3; c++) {
+        const nut = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), coconutMat);
+        const a = (c / 3) * Math.PI * 2;
+        nut.position.set(Math.cos(a) * 0.35, -0.2, Math.sin(a) * 0.35);
+        crown.add(nut);
+      }
+
+      const frondMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75, side: THREE.DoubleSide });
+      for (let f = 0; f < 7; f++) {
+        const angle = (f / 7) * Math.PI * 2;
+        const frondGroup = new THREE.Group();
+        frondGroup.rotation.y = angle;
+
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.08, 3.4), frondMat);
+        leaf.position.set(0, 0.15, 1.7);
+        leaf.rotation.x = 0.28;
+        leaf.castShadow = true;
+        frondGroup.add(leaf);
+        crown.add(frondGroup);
+      }
+
+      crown.userData = { phase: Math.random() * Math.PI * 2 };
+      palmFrondGroups.push(crown);
+      palm.add(crown);
+      palm.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(palm);
+    }
+
+    function buildBeachEnvironment() {
+      // 1. Wooden Beach Pier extending into the Ocean
+      const pierGroup = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 });
+
+      for (let i = 0; i < 12; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.22, 1.35), woodMat);
+        plank.position.set(0, 0.65, -28 - i * 1.55);
+        plank.receiveShadow = true;
+        plank.castShadow = true;
+        pierGroup.add(plank);
+
+        if (i % 3 === 0) {
+          [-2.2, 2.2].forEach(px => {
+            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 2.4, 8), postMat);
+            post.position.set(px, 0.1, -28 - i * 1.55);
+            pierGroup.add(post);
+          });
+        }
+      }
+      scene.add(pierGroup);
+
+      // 2. Palm Trees lining the Beachfront
+      const palmCoords = [
+        [-30, -22, 1.15], [-18, -24, 1.0], [17, -23, 1.1], [29, -20, 1.2],
+        [-34, 0, 1.1], [34, 2, 1.05], [-28, 22, 1.2], [28, 24, 1.15],
+        [-14, 30, 1.0], [15, 31, 1.1]
       ];
-      treePositions.forEach(([x, z]) => {
-        const tree = new THREE.Group();
-        const trunk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.4, 0.55, 2.5, 8),
-          new THREE.MeshStandardMaterial({ color: 0x78350f })
-        );
-        trunk.position.y = 1.25;
-        tree.add(trunk);
+      palmCoords.forEach(([x, z, s]) => createPalmTree(x, z, s, 0.13));
 
-        const leaves = new THREE.Mesh(
-          new THREE.ConeGeometry(2.1, 4.2, 7),
-          new THREE.MeshStandardMaterial({ color: 0x15803d, flatShading: true })
-        );
-        leaves.position.y = 4.2;
-        tree.add(leaves);
+      // 3. Colorful Beach Umbrellas & Towels
+      const umbrellaSpots = [
+        { x: -13, z: -12, color: 0xef4444 },
+        { x: 14, z: -14, color: 0x3b82f6 },
+        { x: -16, z: 16, color: 0xf59e0b },
+        { x: 16, z: 16, color: 0xec4899 }
+      ];
+      umbrellaSpots.forEach(u => {
+        const ug = new THREE.Group();
+        ug.position.set(u.x, 0, u.z);
 
-        tree.position.set(x, 0, z);
-        scene.add(tree);
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+        );
+        pole.position.y = 1.6;
+        ug.add(pole);
+
+        const canopy = new THREE.Mesh(
+          new THREE.ConeGeometry(2.1, 0.9, 8),
+          new THREE.MeshStandardMaterial({ color: u.color, roughness: 0.6 })
+        );
+        canopy.position.y = 3.1;
+        canopy.castShadow = true;
+        ug.add(canopy);
+
+        const towel = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.05, 2.5),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7 })
+        );
+        towel.position.set(1.1, 0.04, 0.4);
+        ug.add(towel);
+
+        scene.add(ug);
       });
+
+      // 4. Coastal Boulders / Coral Rocks
+      const rockMat = new THREE.MeshStandardMaterial({ color: 0x64748b, flatShading: true, roughness: 0.9 });
+      const rockSpots = [
+        [-34, -27, 2.2], [-25, -28, 1.4], [25, -28, 1.8], [35, -25, 2.4],
+        [-36, 15, 2.0], [36, 18, 2.1]
+      ];
+      rockSpots.forEach(([x, z, r]) => {
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
+        rock.position.set(x, r * 0.42, z);
+        rock.scale.set(1.2, 0.75, 1.0);
+        rock.castShadow = true;
+        rock.receiveShadow = true;
+        scene.add(rock);
+      });
+
+      // 5. Drifting Tropical Clouds
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 });
+      for (let i = 0; i < 8; i++) {
+        const cg = new THREE.Group();
+        for (let b = 0; b < 3; b++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(2.4 + Math.random() * 1.4, 10, 10), cloudMat);
+          puff.position.set((b - 1) * 2.4, Math.random() * 0.6, Math.random() * 0.8);
+          cg.add(puff);
+        }
+        cg.position.set(-70 + i * 22, 26 + (i % 3) * 4, -55 - (i % 4) * 15);
+        cg.userData = { speed: 0.018 + (i % 3) * 0.008 };
+        scene.add(cg);
+        cloudGroups.push(cg);
+      }
+
+      // 6. Circling Seagulls above the Coast
+      const birdMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      for (let i = 0; i < 4; i++) {
+        const bird = new THREE.Group();
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.28), birdMat);
+        wingL.position.x = -0.45;
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.28), birdMat);
+        wingR.position.x = 0.45;
+        bird.add(wingL, wingR);
+        bird.userData = { angle: i * 1.6, radius: 18 + i * 5, height: 14 + i * 2, wingL, wingR };
+        scene.add(bird);
+        seagullGroups.push(bird);
+      }
     }
 
     function buildPlayerAvatar() {
       playerGroup = new THREE.Group();
 
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfcd34d, roughness: 0.6 });
+      const shirtMat = new THREE.MeshStandardMaterial({ color: state.playerColor, roughness: 0.5 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
       // Head
-      const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.95, 0.95),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a })
-      );
-      head.position.y = 2.85;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), skinMat);
+      head.position.y = 2.75;
       head.castShadow = true;
       playerGroup.add(head);
 
       // Eyes
       const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-      const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), eyeMat);
-      leftEye.position.set(-0.2, 2.95, 0.48);
-      const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), eyeMat);
-      rightEye.position.set(0.2, 2.95, 0.48);
-      playerGroup.add(leftEye, rightEye);
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), eyeMat);
+      eyeL.position.set(-0.2, 2.82, 0.46);
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.05), eyeMat);
+      eyeR.position.set(0.2, 2.82, 0.46);
+      playerGroup.add(eyeL, eyeR);
 
       // Hat container
       hatGroup = new THREE.Group();
-      hatGroup.position.y = 3.35;
+      hatGroup.position.set(0, 3.22, 0);
       playerGroup.add(hatGroup);
 
       // Torso
-      torsoMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.2, 1.3, 0.65),
-        new THREE.MeshStandardMaterial({ color: state.playerColor })
-      );
-      torsoMesh.position.y = 1.75;
+      torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 0.6), shirtMat);
+      torsoMesh.position.y = 1.65;
       torsoMesh.castShadow = true;
       playerGroup.add(torsoMesh);
 
       // Arms
-      const armMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
-      leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), armMat);
-      leftArm.position.set(-0.85, 1.75, 0);
-      rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), armMat);
-      rightArm.position.set(0.85, 1.75, 0);
+      leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), skinMat);
+      leftArm.position.set(-0.82, 1.65, 0);
+      leftArm.castShadow = true;
+      rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), skinMat);
+      rightArm.position.set(0.82, 1.65, 0);
+      rightArm.castShadow = true;
       playerGroup.add(leftArm, rightArm);
 
       // Legs
-      const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
-      leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.5), legMat);
-      leftLeg.position.set(-0.32, 0.55, 0);
-      rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.5), legMat);
-      rightLeg.position.set(0.32, 0.55, 0);
+      leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.05, 0.48), pantsMat);
+      leftLeg.position.set(-0.3, 0.52, 0);
+      leftLeg.castShadow = true;
+      rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.05, 0.48), pantsMat);
+      rightLeg.position.set(0.3, 0.52, 0);
+      rightLeg.castShadow = true;
       playerGroup.add(leftLeg, rightLeg);
 
+      playerGroup.position.set(0, 0, 0);
       scene.add(playerGroup);
+      updatePlayerAvatarAppearance();
     }
 
     function updatePlayerAvatarAppearance() {
-      if (!torsoMesh || !hatGroup) return;
-      torsoMesh.material.color.set(state.playerColor);
+      if (torsoMesh) {
+        torsoMesh.material.color.set(state.playerColor);
+      }
+      if (!hatGroup) return;
 
-      // Rebuild hat
-      while (hatGroup.children.length > 0) hatGroup.remove(hatGroup.children[0]);
+      while (hatGroup.children.length > 0) {
+        hatGroup.remove(hatGroup.children[0]);
+      }
+
       if (state.playerHat === 'crown') {
         const crown = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.55, 0.45, 0.45, 6),
-          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309 })
+          new THREE.CylinderGeometry(0.48, 0.42, 0.35, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.6, roughness: 0.25 })
         );
-        crown.position.y = 0.22;
+        crown.position.y = 0.16;
         hatGroup.add(crown);
       } else if (state.playerHat === 'cap') {
-        const cap = new THREE.Mesh(
-          new THREE.BoxGeometry(1.05, 0.35, 1.05),
+        const dome = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.32, 0.95),
           new THREE.MeshStandardMaterial({ color: 0x3b82f6 })
         );
-        cap.position.y = 0.15;
-        hatGroup.add(cap);
+        dome.position.y = 0.12;
+        const brim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.95, 0.08, 0.5),
+          new THREE.MeshStandardMaterial({ color: 0x1d4ed8 })
+        );
+        brim.position.set(0, 0.02, 0.55);
+        hatGroup.add(dome, brim);
       } else if (state.playerHat === 'grad') {
-        const board = new THREE.Mesh(
-          new THREE.BoxGeometry(1.3, 0.12, 1.3),
+        const base = new THREE.Mesh(
+          new THREE.BoxGeometry(0.92, 0.24, 0.92),
           new THREE.MeshStandardMaterial({ color: 0x0f172a })
         );
-        board.position.y = 0.25;
-        hatGroup.add(board);
+        base.position.y = 0.1;
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(1.35, 0.08, 1.35),
+          new THREE.MeshStandardMaterial({ color: 0x1e293b })
+        );
+        board.position.y = 0.26;
+        hatGroup.add(base, board);
       }
     }
 
     function onWindowResize() {
+      if (!camera || !renderer) return;
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(window.innerWidth, window.innerHeight);
-    }
-
-    /* =========================================================================
-       8. INPUT CONTROLS (KEYBOARD, MOUSE DRAG, JOYSTICK, D-PAD, VOICE)
-       ========================================================================= */
-    function setupControls() {
-      // Keyboard
-      window.addEventListener('keydown', (e) => {
-        if (document.activeElement.tagName === 'INPUT') return;
-        const k = e.key.toLowerCase();
-        if (k === 'w' || k === 'arrowup') keys.w = true;
-        if (k === 's' || k === 'arrowdown') keys.s = true;
-        if (k === 'a' || k === 'arrowleft') keys.a = true;
-        if (k === 'd' || k === 'arrowright') keys.d = true;
-        if (k === ' ') triggerJump();
-        if (k === 'e' && state.nearbyStation) triggerNearbyStation();
-      });
-
-      window.addEventListener('keyup', (e) => {
-        const k = e.key.toLowerCase();
-        if (k === 'w' || k === 'arrowup') keys.w = false;
-        if (k === 's' || k === 'arrowdown') keys.s = false;
-        if (k === 'a' || k === 'arrowleft') keys.a = false;
-        if (k === 'd' || k === 'arrowright') keys.d = false;
-      });
-
-      // Mouse / Touch camera orbit on canvas
-      const canvas = document.getElementById('game-canvas');
-      canvas.addEventListener('mousedown', (e) => {
-        isDraggingCam = true;
-        lastPointerX = e.clientX;
-        lastPointerY = e.clientY;
-      });
-      window.addEventListener('mouseup', () => { isDraggingCam = false; });
-      window.addEventListener('mousemove', (e) => {
-        if (!isDraggingCam) return;
-        camYaw -= (e.clientX - lastPointerX) * 0.006;
-        camPitch = Math.max(0.1, Math.min(0.85, camPitch + (e.clientY - lastPointerY) * 0.005));
-        lastPointerX = e.clientX;
-        lastPointerY = e.clientY;
-      });
-
-      // Camera Rotate Buttons
-      document.getElementById('btn-cam-left').addEventListener('click', () => { camYaw += 0.45; });
-      document.getElementById('btn-cam-right').addEventListener('click', () => { camYaw -= 0.45; });
-      document.getElementById('btn-jump').addEventListener('click', triggerJump);
-
-      // Voice Push-to-Talk simulation
-      const voiceBtn = document.getElementById('btn-voice-ptt');
-      const startVoice = () => {
-        voiceBtn.classList.add('recording');
-        showVoiceBanner(`${state.playerName} sedang berbicara...`);
-        if (state.mqttClient && state.mqttClient.connected) {
-          state.mqttClient.publish(`roblox_cerdas_narrative_9smp/${state.roomCode}/voice`, JSON.stringify({
-            senderId: state.mqttClient.options.clientId,
-            name: state.playerName
-          }));
-        }
-      };
-      const stopVoice = () => voiceBtn.classList.remove('recording');
-      voiceBtn.addEventListener('mousedown', startVoice);
-      voiceBtn.addEventListener('mouseup', stopVoice);
-      voiceBtn.addEventListener('mouseleave', stopVoice);
-      voiceBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startVoice(); });
-      voiceBtn.addEventListener('touchend', stopVoice);
-
-      // D-Pad buttons
-      document.querySelectorAll('.dpad-btn').forEach(btn => {
-        const dir = btn.dataset.dir;
-        const setDir = (val) => {
-          if (dir === 'up') keys.w = val;
-          if (dir === 'down') keys.s = val;
-          if (dir === 'left') keys.a = val;
-          if (dir === 'right') keys.d = val;
-          btn.classList.toggle('pressed', val);
-        };
-        btn.addEventListener('mousedown', () => setDir(true));
-        btn.addEventListener('mouseup', () => setDir(false));
-        btn.addEventListener('mouseleave', () => setDir(false));
-        btn.addEventListener('touchstart', (e) => { e.preventDefault(); setDir(true); });
-        btn.addEventListener('touchend', () => setDir(false));
-      });
-
-      // Virtual Joystick
-      const zone = document.getElementById('joystick-zone');
-      const handle = document.getElementById('joystick-handle');
-      let joyActive = false;
-
-      const updateJoy = (clientX, clientY) => {
-        const rect = zone.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        let dx = clientX - cx;
-        let dy = clientY - cy;
-        const maxR = 38;
-        const dist = Math.hypot(dx, dy);
-        if (dist > maxR) {
-          dx = (dx / dist) * maxR;
-          dy = (dy / dist) * maxR;
-        }
-        handle.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-        joyVec.x = dx / maxR;
-        joyVec.y = dy / maxR;
-      };
-
-      const resetJoy = () => {
-        joyActive = false;
-        handle.style.transform = 'translate(-50%, -50%)';
-        joyVec.x = 0;
-        joyVec.y = 0;
-      };
-
-      zone.addEventListener('mousedown', (e) => { joyActive = true; updateJoy(e.clientX, e.clientY); });
-      window.addEventListener('mousemove', (e) => { if (joyActive) updateJoy(e.clientX, e.clientY); });
-      window.addEventListener('mouseup', () => { if (joyActive) resetJoy(); });
-
-      zone.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        joyActive = true;
-        updateJoy(e.touches[0].clientX, e.touches[0].clientY);
-      });
-      zone.addEventListener('touchmove', (e) => {
-        if (!joyActive) return;
-        e.preventDefault();
-        updateJoy(e.touches[0].clientX, e.touches[0].clientY);
-      });
-      zone.addEventListener('touchend', resetJoy);
     }
 
     function triggerJump() {
@@ -3098,97 +3631,334 @@
     }
 
     /* =========================================================================
-       9. MAIN GAME LOOP & MINI-RADAR
+       8. INPUT CONTROLS: KEYBOARD, JOYSTICK, D-PAD, CAMERA & LIVE VOICE MIC
+       ========================================================================= */
+    function setupControls() {
+      // Keyboard Controls
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') keys.w = true;
+        if (k === 's' || k === 'arrowdown') keys.s = true;
+        if (k === 'a' || k === 'arrowleft') keys.a = true;
+        if (k === 'd' || k === 'arrowright') keys.d = true;
+        if (k === ' ') triggerJump();
+        if (k === 'e' && state.started) triggerNearbyStation();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') keys.w = false;
+        if (k === 's' || k === 'arrowdown') keys.s = false;
+        if (k === 'a' || k === 'arrowleft') keys.a = false;
+        if (k === 'd' || k === 'arrowright') keys.d = false;
+      });
+
+      // Virtual Joystick Controls (Mouse + Touch)
+      const joyZone = document.getElementById('joystick-zone');
+      const joyHandle = document.getElementById('joystick-handle');
+      let joyActive = false;
+      const maxDist = 36;
+
+      const updateJoystick = (clientX, clientY) => {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxDist) {
+          dx = (dx / dist) * maxDist;
+          dy = (dy / dist) * maxDist;
+        }
+        joyHandle.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        joyVec.x = dx / maxDist;
+        joyVec.y = dy / maxDist;
+      };
+
+      const resetJoystick = () => {
+        joyActive = false;
+        joyHandle.style.transform = 'translate(-50%, -50%)';
+        joyVec.x = 0;
+        joyVec.y = 0;
+      };
+
+      joyZone.addEventListener('mousedown', (e) => { joyActive = true; updateJoystick(e.clientX, e.clientY); });
+      window.addEventListener('mousemove', (e) => { if (joyActive) updateJoystick(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', () => { if (joyActive) resetJoystick(); });
+
+      joyZone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        joyActive = true;
+        updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+      });
+      joyZone.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (joyActive) updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+      });
+      joyZone.addEventListener('touchend', resetJoystick);
+
+      // D-Pad Buttons
+      document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const dir = btn.dataset.dir;
+        const setDir = (val) => {
+          btn.classList.toggle('pressed', val);
+          if (dir === 'up') keys.w = val;
+          if (dir === 'down') keys.s = val;
+          if (dir === 'left') keys.a = val;
+          if (dir === 'right') keys.d = val;
+        };
+        btn.addEventListener('mousedown', () => setDir(true));
+        btn.addEventListener('mouseup', () => setDir(false));
+        btn.addEventListener('mouseleave', () => setDir(false));
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); setDir(true); });
+        btn.addEventListener('touchend', () => setDir(false));
+      });
+
+      // Mouse & Touch Camera Drag on Canvas
+      const canvasEl = document.getElementById('game-canvas');
+      canvasEl.addEventListener('mousedown', (e) => {
+        isDraggingCam = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDraggingCam) return;
+        const dx = e.clientX - lastPointerX;
+        const dy = e.clientY - lastPointerY;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+        camYaw -= dx * 0.006;
+        camPitch = Math.max(0.08, Math.min(0.85, camPitch + dy * 0.005));
+      });
+      window.addEventListener('mouseup', () => { isDraggingCam = false; });
+
+      canvasEl.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          isDraggingCam = true;
+          lastPointerX = e.touches[0].clientX;
+          lastPointerY = e.touches[0].clientY;
+        }
+      });
+      canvasEl.addEventListener('touchmove', (e) => {
+        if (!isDraggingCam || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - lastPointerX;
+        const dy = e.touches[0].clientY - lastPointerY;
+        lastPointerX = e.touches[0].clientX;
+        lastPointerY = e.touches[0].clientY;
+        camYaw -= dx * 0.007;
+        camPitch = Math.max(0.08, Math.min(0.85, camPitch + dy * 0.005));
+      });
+      canvasEl.addEventListener('touchend', () => { isDraggingCam = false; });
+
+      // Camera Rotate & Jump Touch Buttons
+      let camRotateInterval = null;
+      const bindHoldCam = (btnId, delta) => {
+        const btn = document.getElementById(btnId);
+        const startRot = () => {
+          clearInterval(camRotateInterval);
+          camRotateInterval = setInterval(() => { camYaw += delta; }, 16);
+        };
+        const stopRot = () => clearInterval(camRotateInterval);
+        btn.addEventListener('mousedown', startRot);
+        btn.addEventListener('mouseup', stopRot);
+        btn.addEventListener('mouseleave', stopRot);
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); startRot(); });
+        btn.addEventListener('touchend', stopRot);
+      };
+      bindHoldCam('btn-cam-left', 0.045);
+      bindHoldCam('btn-cam-right', -0.045);
+
+      const jumpBtn = document.getElementById('btn-jump');
+      jumpBtn.addEventListener('click', triggerJump);
+      jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerJump(); });
+
+      // Live Voice Push-to-Talk (Real WebRTC Microphone Streaming via PeerJS)
+      const voiceBtn = document.getElementById('btn-voice-ptt');
+      const startTalking = async () => {
+        if (state.isTalking) return;
+        state.isTalking = true;
+        voiceBtn.classList.add('recording');
+
+        const stream = await ensureMicrophoneAccess();
+        if (stream) {
+          stream.getAudioTracks().forEach(t => { t.enabled = true; });
+          callAllKnownPeers();
+          showVoiceBanner(`🎙️ ${state.playerName} berbicara langsung (Mic ON)...`);
+          if (state.mqttClient && state.mqttClient.connected) {
+            state.mqttClient.publish(`roblox_cerdas_narrative_9smp/${state.roomCode}/voice`, JSON.stringify({
+              senderId: state.mqttClient.options.clientId,
+              name: state.playerName,
+              speaking: true
+            }));
+          }
+        } else {
+          state.isTalking = false;
+          voiceBtn.classList.remove('recording');
+        }
+      };
+
+      const stopTalking = () => {
+        if (!state.isTalking) return;
+        state.isTalking = false;
+        voiceBtn.classList.remove('recording');
+        if (state.localStream) {
+          state.localStream.getAudioTracks().forEach(t => { t.enabled = false; });
+        }
+      };
+
+      voiceBtn.addEventListener('mousedown', startTalking);
+      voiceBtn.addEventListener('mouseup', stopTalking);
+      voiceBtn.addEventListener('mouseleave', stopTalking);
+      voiceBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startTalking(); });
+      voiceBtn.addEventListener('touchend', stopTalking);
+    }
+
+    /* =========================================================================
+       9. MINI RADAR & MAIN ANIMATION LOOP
        ========================================================================= */
     function drawMiniRadar() {
-      const rCanvas = document.getElementById('radar-canvas');
-      const ctx = rCanvas.getContext('2d');
-      const w = rCanvas.width;
-      const h = rCanvas.height;
+      const canvas = document.getElementById('radar-canvas');
+      if (!canvas || !playerGroup) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
       const cx = w / 2;
       const cy = h / 2;
       const scale = 1.25;
 
       ctx.clearRect(0, 0, w, h);
 
-      // Radar circles
-      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      // Ocean strip at top of radar
+      ctx.fillStyle = 'rgba(2, 132, 199, 0.45)';
+      ctx.fillRect(0, 0, w, 24);
+
+      // Radar grid rings
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
-      ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Draw stations
+      // Stations
       STATIONS_DATA.forEach(st => {
-        const dx = (st.pos.x - playerGroup.position.x) * scale;
-        const dz = (st.pos.z - playerGroup.position.z) * scale;
-        const px = Math.max(8, Math.min(w - 8, cx + dx));
-        const py = Math.max(8, Math.min(h - 8, cy + dz));
-
+        const sx = cx + st.pos.x * scale;
+        const sy = cy + st.pos.z * scale;
         ctx.fillStyle = state.completedStations.has(st.id) ? '#10B981' : st.themeHex;
         ctx.beginPath();
-        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
         ctx.fill();
       });
 
-      // Player center dot
+      // Player dot
+      const px = cx + playerGroup.position.x * scale;
+      const py = cy + playerGroup.position.z * scale;
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
     function animate() {
       requestAnimationFrame(animate);
+      const t = performance.now() * 0.001;
 
-      const time = performance.now() * 0.002;
+      // 1. Animate Ocean Waves & Seafoam
+      if (oceanGeoRef) {
+        const posAttr = oceanGeoRef.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const ox = posAttr.getX(i);
+          const oy = posAttr.getY(i);
+          const wave = Math.sin(ox * 0.12 + t * 1.8) * 0.28 + Math.cos(oy * 0.18 + t * 1.4) * 0.22;
+          posAttr.setZ(i, wave);
+        }
+        posAttr.needsUpdate = true;
+      }
+      if (foamMesh) {
+        foamMesh.position.z = -32.2 + Math.sin(t * 1.6) * 0.65;
+        foamMesh.material.opacity = 0.52 + Math.sin(t * 1.6) * 0.2;
+      }
 
-      // Animate floating station landmarks
-      floatingCrystals.forEach((mesh, i) => {
-        mesh.rotation.y += 0.015;
-        mesh.position.y += Math.sin(time + i) * 0.004;
+      // 2. Swaying Palm Fronds, Drifting Clouds & Seagulls
+      palmFrondGroups.forEach(crown => {
+        const p = crown.userData.phase || 0;
+        crown.rotation.z = Math.sin(t * 1.3 + p) * 0.06;
+        crown.rotation.x = Math.cos(t * 1.1 + p) * 0.04;
       });
 
+      cloudGroups.forEach(cg => {
+        cg.position.x += cg.userData.speed;
+        if (cg.position.x > 95) cg.position.x = -95;
+      });
+
+      seagullGroups.forEach(bird => {
+        bird.userData.angle += 0.008;
+        const a = bird.userData.angle;
+        const r = bird.userData.radius;
+        bird.position.set(Math.cos(a) * r, bird.userData.height + Math.sin(t * 2 + a) * 0.7, -25 + Math.sin(a) * r);
+        bird.rotation.y = -a;
+        const flap = Math.sin(t * 7 + a) * 0.42;
+        bird.userData.wingL.rotation.z = flap;
+        bird.userData.wingR.rotation.z = -flap;
+      });
+
+      // 3. Spin Floating Station Landmarks
+      floatingCrystals.forEach((mesh, idx) => {
+        mesh.rotation.y = t * 0.9 + idx;
+      });
+
+      // 4. Player Movement, Physics & Proximity Check
       if (playerGroup) {
-        // Calculate movement vector
-        let moveX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joyVec.x;
-        let moveZ = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + joyVec.y;
+        const anyModalOpen = document.querySelector('.modal-overlay.active') !== null;
+        let moveX = 0;
+        let moveZ = 0;
+
+        if (state.started && !anyModalOpen) {
+          if (keys.w) moveZ -= 1;
+          if (keys.s) moveZ += 1;
+          if (keys.a) moveX -= 1;
+          if (keys.d) moveX += 1;
+
+          if (Math.abs(joyVec.x) > 0.08 || Math.abs(joyVec.y) > 0.08) {
+            moveX += joyVec.x;
+            moveZ += joyVec.y;
+          }
+        }
 
         const mag = Math.hypot(moveX, moveZ);
         if (mag > 0.05) {
-          if (mag > 1) { moveX /= mag; moveZ /= mag; }
           const speed = 0.24;
+          const nx = moveX / Math.max(1, mag);
+          const nz = moveZ / Math.max(1, mag);
 
-          // Move relative to camera yaw
           const sinY = Math.sin(camYaw);
           const cosY = Math.cos(camYaw);
-          const worldDX = (moveX * cosY + moveZ * sinY) * speed;
-          const worldDZ = (-moveX * sinY + moveZ * cosY) * speed;
+          const worldDX = (nx * cosY + nz * sinY) * speed;
+          const worldDZ = (-nx * sinY + nz * cosY) * speed;
 
-          playerGroup.position.x = Math.max(-52, Math.min(52, playerGroup.position.x + worldDX));
-          playerGroup.position.z = Math.max(-52, Math.min(52, playerGroup.position.z + worldDZ));
+          playerGroup.position.x = Math.max(-35, Math.min(35, playerGroup.position.x + worldDX));
+          playerGroup.position.z = Math.max(-29, Math.min(32, playerGroup.position.z + worldDZ));
 
-          // Face movement direction
-          playerGroup.rotation.y = Math.atan2(worldDX, worldDZ);
+          const targetAngle = Math.atan2(worldDX, worldDZ);
+          playerGroup.rotation.y = targetAngle;
 
-          // Walking limb animation
           walkTime += 0.22;
-          leftLeg.rotation.x = Math.sin(walkTime) * 0.65;
-          rightLeg.rotation.x = -Math.sin(walkTime) * 0.65;
-          leftArm.rotation.x = -Math.sin(walkTime) * 0.55;
-          rightArm.rotation.x = Math.sin(walkTime) * 0.55;
+          leftArm.rotation.x = Math.sin(walkTime) * 0.65;
+          rightArm.rotation.x = -Math.sin(walkTime) * 0.65;
+          leftLeg.rotation.x = -Math.sin(walkTime) * 0.65;
+          rightLeg.rotation.x = Math.sin(walkTime) * 0.65;
         } else {
-          leftLeg.rotation.x *= 0.8;
-          rightLeg.rotation.x *= 0.8;
-          leftArm.rotation.x *= 0.8;
-          rightArm.rotation.x *= 0.8;
+          leftArm.rotation.x *= 0.82;
+          rightArm.rotation.x *= 0.82;
+          leftLeg.rotation.x *= 0.82;
+          rightLeg.rotation.x *= 0.82;
         }
 
-        // Jump physics
-        if (!isGrounded) {
+        // Gravity & Jump
+        if (!isGrounded || playerGroup.position.y > 0) {
           playerGroup.position.y += playerVelY;
-          playerVelY -= 0.015;
+          playerVelY -= 0.016;
           if (playerGroup.position.y <= 0) {
             playerGroup.position.y = 0;
             playerVelY = 0;
@@ -3196,43 +3966,45 @@
           }
         }
 
-        // Third-person smooth camera follow
-        const camDist = 11.5;
-        const targetCamX = playerGroup.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-        const targetCamY = playerGroup.position.y + 3.2 + Math.sin(camPitch) * camDist;
-        const targetCamZ = playerGroup.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-
-        camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.12);
-        camera.lookAt(playerGroup.position.x, playerGroup.position.y + 2.2, playerGroup.position.z);
-
-        // Proximity detection for Narrative Text Stations
+        // Nearby Station Prompt Detection
         let foundStation = null;
         for (const st of STATIONS_DATA) {
-          const d = Math.hypot(playerGroup.position.x - st.pos.x, playerGroup.position.z - st.pos.z);
-          if (d < 6.2) {
+          const dist = Math.hypot(playerGroup.position.x - st.pos.x, playerGroup.position.z - st.pos.z);
+          if (dist < 6.2) {
             foundStation = st;
             break;
           }
         }
         state.nearbyStation = foundStation;
-
         const promptEl = document.getElementById('interact-prompt');
-        if (foundStation) {
+        if (foundStation && state.started && !anyModalOpen) {
           document.getElementById('interact-prompt-text').textContent = `Buka ${foundStation.name}`;
           promptEl.classList.add('show');
         } else {
           promptEl.classList.remove('show');
         }
 
+        // Smooth 3rd-Person Camera Follow
+        const camDist = 11.5;
+        const desiredX = playerGroup.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        const desiredY = playerGroup.position.y + 3.2 + Math.sin(camPitch) * camDist;
+        const desiredZ = playerGroup.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+
+        camera.position.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), 0.14);
+        camera.lookAt(playerGroup.position.x, playerGroup.position.y + 2.0, playerGroup.position.z);
+
         drawMiniRadar();
       }
 
-      renderer.render(scene, camera);
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
     }
 
-    // Start Three.js engine when page finishes loading
     window.onload = function () {
-      initThreeWorld();
+      initThreeJS();
+      setupControls();
+      renderScoreboard();
       animate();
     };
   </script>
