@@ -1,0 +1,3240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Roblox Cerdas 3D - Reading Narrative Text Kelas 9 SMP</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  
+  <!-- Three.js CDN (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- jsPDF CDN untuk Download Sertifikat PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- PeerJS & MQTT.js untuk Sinkronisasi Multiplayer Real-Time Lintas Perangkat (HP/IFP/Laptop) -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.3.4/dist/mqtt.min.js"></script>
+
+  <style>
+    :root {
+      --primary: #4F46E5;
+      --primary-dark: #3730A3;
+      --secondary: #06B6D4;
+      --accent: #F59E0B;
+      --success: #10B981;
+      --danger: #EF4444;
+      --bg-dark: #0f172a;
+      --hud-glass: rgba(15, 23, 42, 0.86);
+      --hud-border: rgba(255, 255, 255, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      font-family: 'Nunito', sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0f19;
+      color: #fff;
+    }
+
+    #game-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      display: block;
+    }
+
+    /* ================= START REGISTRATION OVERLAY ================= */
+    #registration-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(30, 27, 75, 0.92), rgba(9, 13, 28, 0.98));
+      backdrop-filter: blur(14px);
+      z-index: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .reg-card {
+      background: #1e293b;
+      border: 2px solid rgba(129, 140, 248, 0.4);
+      border-radius: 26px;
+      width: 100%;
+      max-width: 620px;
+      padding: 28px 32px;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.7);
+      text-align: center;
+      margin: auto;
+    }
+
+    .reg-badge {
+      display: inline-block;
+      background: linear-gradient(90deg, #F59E0B, #D97706);
+      color: #fff;
+      font-weight: 900;
+      font-size: 12px;
+      padding: 5px 14px;
+      border-radius: 20px;
+      margin-bottom: 10px;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+
+    .reg-title {
+      font-size: 28px;
+      font-weight: 900;
+      margin-bottom: 6px;
+      background: linear-gradient(90deg, #fff, #a5b4fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .reg-desc {
+      font-size: 14px;
+      color: #94a3b8;
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+
+    .players-input-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 24px;
+      text-align: left;
+    }
+
+    .player-input-box {
+      background: #0f172a;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 16px;
+      padding: 12px 14px;
+      transition: border-color 0.2s;
+    }
+
+    .player-input-box:focus-within {
+      border-color: #6366f1;
+    }
+
+    .player-input-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .color-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .player-input-field {
+      width: 100%;
+      background: transparent;
+      border: none;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      outline: none;
+    }
+
+    .role-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 18px;
+      background: #0f172a;
+      padding: 6px;
+      border-radius: 14px;
+    }
+
+    .role-tab-btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 10px;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .role-tab-btn.active {
+      background: linear-gradient(135deg, #4F46E5, #7C3AED);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.4);
+    }
+
+    .color-picker-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+
+    .color-choice {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      cursor: pointer;
+      border: 3px solid transparent;
+      transition: transform 0.15s;
+    }
+
+    .color-choice.selected {
+      border-color: #fff;
+      transform: scale(1.15);
+    }
+
+    /* Voice Walkie-Talkie Banner */
+    #voice-feed-banner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: linear-gradient(90deg, #059669, #10B981);
+      border: 2px solid #A7F3D0;
+      color: #fff;
+      padding: 8px 20px;
+      border-radius: 30px;
+      font-weight: 900;
+      font-size: 13px;
+      z-index: 950;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 8px 25px rgba(16, 185, 129, 0.5);
+      transition: transform 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      pointer-events: none;
+    }
+
+    #voice-feed-banner.active {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .touch-btn-voice {
+      background: linear-gradient(135deg, #EC4899, #DB2777);
+      border-color: #FBCFE8;
+    }
+
+    .touch-btn-voice.recording {
+      background: linear-gradient(135deg, #EF4444, #DC2626);
+      border-color: #FEF08A;
+      animation: pulse 0.8s infinite;
+      transform: scale(1.08);
+    }
+
+    #cert-canvas-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      display: flex;
+      justify-content: center;
+      margin: 12px 0;
+    }
+
+    #certificate-canvas {
+      max-width: 100%;
+      height: auto;
+      border-radius: 12px;
+      border: 3px solid #FBBF24;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+
+    /* ================= LIVE CHAT BOX & RESPONSIVE PID/MOBILE ================= */
+    #chat-widget {
+      position: fixed;
+      bottom: 165px;
+      right: 16px;
+      width: 310px;
+      max-height: 290px;
+      display: flex;
+      flex-direction: column;
+      z-index: 45;
+      pointer-events: auto;
+      transition: all 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      overflow: hidden;
+    }
+
+    #chat-widget.minimized {
+      max-height: 44px;
+      width: 195px;
+    }
+
+    .chat-header {
+      background: linear-gradient(90deg, #4F46E5, #7C3AED);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .chat-messages {
+      flex: 1;
+      padding: 10px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 175px;
+      font-size: 12px;
+      background: rgba(15, 23, 42, 0.78);
+    }
+
+    .chat-msg-item {
+      background: rgba(30, 41, 59, 0.92);
+      padding: 6px 10px;
+      border-radius: 10px;
+      border-left: 3px solid #38BDF8;
+      line-height: 1.35;
+      word-wrap: break-word;
+    }
+
+    .chat-msg-sender {
+      font-weight: 900;
+      font-size: 11px;
+      color: #FBBF24;
+      margin-right: 4px;
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+      background: rgba(15, 23, 42, 0.95);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .chat-input-field {
+      flex: 1;
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 8px;
+      padding: 7px 10px;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .chat-input-field:focus {
+      border-color: #38BDF8;
+    }
+
+    .chat-send-btn {
+      background: #10B981;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 0 12px;
+      font-weight: 900;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .admin-lock-box {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px dashed #F59E0B;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      text-align: left;
+      display: none;
+    }
+
+    /* ================= HUD ================= */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    .glass-card {
+      background: var(--hud-glass);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--hud-border);
+      border-radius: 18px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      width: 100%;
+    }
+
+    /* 4-Player Scoreboard HUD */
+    .party-scoreboard {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 16px;
+      min-width: 280px;
+    }
+
+    .turn-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(90deg, #4F46E5, #7C3AED);
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 900;
+      gap: 8px;
+    }
+
+    .party-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .party-member-card {
+      background: rgba(255, 255, 255, 0.06);
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .party-member-card.active-turn {
+      background: rgba(99, 102, 241, 0.25);
+      border-color: #FBBF24;
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.4);
+    }
+
+    .member-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .member-avatar-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .member-name {
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 85px;
+    }
+
+    .member-score {
+      font-size: 13px;
+      font-weight: 900;
+      color: #FBBF24;
+    }
+
+    .top-right-group {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .scroll-counter-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      font-weight: 800;
+      color: #38BDF8;
+      font-size: 14px;
+    }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      border: 1px solid var(--hud-border);
+      background: var(--hud-glass);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .icon-btn:hover {
+      transform: translateY(-2px);
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    #radar-container {
+      width: 106px;
+      height: 106px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      background: rgba(15, 23, 42, 0.88);
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    }
+
+    #radar-canvas {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Interaction Prompt */
+    #interact-prompt {
+      position: absolute;
+      bottom: 110px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      padding: 12px 24px;
+      border-radius: 30px;
+      background: rgba(79, 70, 229, 0.95);
+      border: 2px solid #A5B4FC;
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 8px 25px rgba(79, 70, 229, 0.6);
+      opacity: 0;
+      transition: all 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      pointer-events: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    #interact-prompt.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+
+    .key-badge {
+      background: #fff;
+      color: var(--primary-dark);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    /* All-Screen Touch Controls (Always Visible for HP, IFP Smartboard & Laptop) */
+    #mobile-controls {
+      display: flex;
+      width: 100%;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 22px;
+      pointer-events: none;
+    }
+
+    .left-touch-group {
+      display: flex;
+      align-items: flex-end;
+      gap: 14px;
+      pointer-events: auto;
+    }
+
+    #joystick-zone {
+      width: 130px;
+      height: 130px;
+      position: relative;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #joystick-zone:active {
+      cursor: grabbing;
+    }
+
+    #joystick-base {
+      width: 112px;
+      height: 112px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      border-radius: 50%;
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    #joystick-handle {
+      width: 50px;
+      height: 50px;
+      background: radial-gradient(circle, #A5B4FC, #4F46E5);
+      border: 2px solid #fff;
+      border-radius: 50%;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+
+    /* D-Pad Buttons for easy tapping on IFP / Laptop / Mobile */
+    .dpad-cluster {
+      display: grid;
+      grid-template-columns: repeat(3, 42px);
+      grid-template-rows: repeat(2, 42px);
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+
+    .dpad-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: none;
+      backdrop-filter: blur(6px);
+      transition: transform 0.1s, background 0.15s;
+    }
+
+    .dpad-btn:active, .dpad-btn.pressed {
+      background: #4F46E5;
+      border-color: #A5B4FC;
+      transform: scale(0.92);
+    }
+
+    .mobile-buttons {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-right: 6px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.7);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 18px;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s;
+    }
+
+    .touch-btn:active {
+      transform: scale(0.92);
+    }
+
+    .touch-btn-action {
+      background: linear-gradient(135deg, #10B981, #059669);
+      border-color: #6EE7B7;
+    }
+
+    .touch-btn-jump {
+      background: linear-gradient(135deg, #F59E0B, #D97706);
+      border-color: #FCD34D;
+    }
+
+    .touch-btn-cam {
+      width: 52px;
+      height: 52px;
+      font-size: 16px;
+      background: rgba(30, 41, 59, 0.82);
+    }
+
+    .touch-btn-sub {
+      font-size: 9px;
+      font-weight: 800;
+      margin-top: -2px;
+    }
+
+    .tap-hint-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255,255,255,0.22);
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #E2E8F0;
+      pointer-events: none;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+    }
+
+    .hud-footnote {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.65);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+
+    .hud-footnote span {
+      color: #FBBF24;
+      font-weight: 800;
+    }
+
+    /* Modal Overlay */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(5, 10, 25, 0.84);
+      backdrop-filter: blur(10px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-window {
+      background: #1e293b;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 22px;
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      transform: scale(0.95);
+      transition: transform 0.25s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+    }
+
+    .modal-overlay.active .modal-window {
+      transform: scale(1);
+    }
+
+    .modal-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .modal-icon {
+      font-size: 28px;
+    }
+
+    .modal-title {
+      font-size: 19px;
+      font-weight: 900;
+    }
+
+    .modal-subtitle {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .btn-close {
+      background: rgba(255, 255, 255, 0.1);
+      border: none;
+      color: #cbd5e1;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .modal-body {
+      padding: 22px 24px;
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .tab-bar {
+      display: flex;
+      gap: 8px;
+      background: #0f172a;
+      padding: 6px;
+      border-radius: 12px;
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      background: transparent;
+      color: #94a3b8;
+      font-weight: 800;
+      font-size: 13px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    /* Reading Passage Styles inside Modal (matching dark glass theme) */
+    .reading-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+      line-height: 1.65;
+      font-size: 14px;
+      color: #e2e8f0;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .structure-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 900;
+      text-transform: uppercase;
+      padding: 3px 10px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      letter-spacing: 0.5px;
+    }
+
+    .tag-orientation { background: rgba(56, 189, 248, 0.2); color: #38BDF8; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .tag-complication { background: rgba(245, 158, 11, 0.2); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .tag-resolution { background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); }
+
+    .vocab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .vocab-chip {
+      background: #0f172a;
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .vocab-word { color: #a5b4fc; font-weight: 900; }
+    .vocab-meaning { color: #cbd5e1; font-weight: 600; }
+
+    /* Active Player Turn Banner in Quiz */
+    .quiz-turn-banner {
+      background: linear-gradient(90deg, #1E1B4B, #312E81);
+      border: 2px solid #818CF8;
+      padding: 10px 16px;
+      border-radius: 12px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 900;
+      font-size: 14px;
+    }
+
+    .quiz-stats {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15, 23, 42, 0.6);
+      padding: 10px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      font-weight: 800;
+    }
+
+    .timer-badge {
+      background: #334155;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 14px;
+    }
+
+    .timer-badge.warning {
+      background: #DC2626;
+      animation: pulse 1s infinite;
+    }
+
+    .question-box {
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.5;
+      margin-bottom: 18px;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 14px;
+      border-radius: 12px;
+      border-left: 4px solid #F59E0B;
+    }
+
+    .answers-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .answer-btn {
+      background: #334155;
+      border: 2px solid transparent;
+      padding: 12px 16px;
+      border-radius: 12px;
+      color: #f1f5f9;
+      font-size: 14px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .answer-btn:hover:not(:disabled) {
+      border-color: #6366f1;
+      background: #3e4c63;
+      transform: translateX(4px);
+    }
+
+    .answer-btn.correct {
+      background: #065F46 !important;
+      border-color: #10B981 !important;
+      color: #A7F3D0;
+    }
+
+    .answer-btn.wrong {
+      background: #881337 !important;
+      border-color: #F43F5E !important;
+      color: #FECDD3;
+    }
+
+    .explanation-card {
+      background: rgba(30, 41, 59, 0.95);
+      border-left: 4px solid var(--secondary);
+      padding: 14px 18px;
+      border-radius: 0 12px 12px 0;
+      margin-top: 14px;
+      font-size: 13px;
+      line-height: 1.5;
+      display: none;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, #4F46E5, #6366F1);
+      color: #fff;
+      border: none;
+      padding: 13px 22px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      width: 100%;
+      box-shadow: 0 4px 15px rgba(79, 70, 229, 0.4);
+      transition: transform 0.15s;
+    }
+
+    .primary-btn:hover {
+      transform: translateY(-2px);
+    }
+
+    /* Podium & Leaderboard Styles */
+    .podium-container {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 14px;
+      margin: 24px 0 28px 0;
+      height: 180px;
+    }
+
+    .podium-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 110px;
+    }
+
+    .podium-name {
+      font-weight: 900;
+      font-size: 13px;
+      margin-bottom: 4px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 105px;
+    }
+
+    .podium-score {
+      font-size: 12px;
+      color: #FBBF24;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .podium-bar {
+      width: 100%;
+      border-radius: 12px 12px 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 900;
+      box-shadow: 0 -6px 20px rgba(0,0,0,0.3);
+    }
+
+    .rank-list-item {
+      background: #0f172a;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    /* Wardrobe */
+    .wardrobe-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .wardrobe-item {
+      background: #0f172a;
+      border: 2px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .wardrobe-item.active {
+      border-color: #10B981;
+      background: rgba(16, 185, 129, 0.12);
+    }
+
+    .wardrobe-preview {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+    }
+
+    .wardrobe-label {
+      font-weight: 800;
+      font-size: 12px;
+      text-align: center;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 5px;
+      color: #cbd5e1;
+    }
+
+    .form-input, .form-textarea, .form-select {
+      width: 100%;
+      background: #0f172a;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #fff;
+      font-size: 13px;
+      outline: none;
+    }
+
+    #toast-banner {
+      position: absolute;
+      top: 85px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-30px);
+      background: rgba(16, 185, 129, 0.95);
+      color: #fff;
+      padding: 10px 22px;
+      border-radius: 30px;
+      font-weight: 800;
+      font-size: 13px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.5; }
+      100% { opacity: 1; }
+    }
+
+    /* Ultra-Large Screen Support for PID / IFP Smartboard */
+    @media (min-width: 1440px) {
+      .touch-btn {
+        width: 78px;
+        height: 78px;
+        font-size: 22px;
+      }
+      .dpad-cluster {
+        grid-template-columns: repeat(3, 52px);
+        grid-template-rows: repeat(2, 52px);
+      }
+      .dpad-btn {
+        width: 52px;
+        height: 52px;
+        font-size: 20px;
+      }
+      #chat-widget {
+        width: 360px;
+        max-height: 340px;
+        bottom: 185px;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .players-input-grid {
+        grid-template-columns: 1fr;
+      }
+      .party-scoreboard {
+        min-width: 185px;
+        max-width: 54vw;
+        padding: 7px 9px;
+      }
+      .hud-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+      .icon-btn {
+        width: 36px;
+        height: 36px;
+        font-size: 15px;
+      }
+      .scroll-counter-badge {
+        padding: 6px 10px;
+        font-size: 12px;
+      }
+      #radar-container {
+        width: 78px;
+        height: 78px;
+      }
+      .dpad-cluster {
+        display: none;
+      }
+      #joystick-zone {
+        width: 108px;
+        height: 108px;
+      }
+      #joystick-base {
+        width: 94px;
+        height: 94px;
+      }
+      .touch-btn {
+        width: 54px;
+        height: 54px;
+        font-size: 15px;
+      }
+      .touch-btn-cam {
+        width: 44px;
+        height: 44px;
+        font-size: 14px;
+      }
+      #chat-widget {
+        width: 255px;
+        bottom: 145px;
+        right: 10px;
+      }
+      #interact-prompt {
+        bottom: 145px;
+        font-size: 13px;
+        padding: 9px 18px;
+      }
+      .tap-hint-pill {
+        bottom: 98px;
+        font-size: 9.5px;
+        max-width: 94vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .hud-footnote {
+        font-size: 8.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- CANVAS 3D THREE.JS -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toast-banner">
+    <span id="toast-icon">✨</span>
+    <span id="toast-text">Selamat datang di Petualangan Reading Narrative Text 3D!</span>
+  </div>
+
+  <!-- BANNER SUARA WALKIE-TALKIE LIVE -->
+  <div id="voice-feed-banner">
+    <span>🎙️</span>
+    <span id="voice-feed-text">Seseorang sedang berbicara...</span>
+  </div>
+
+  <!-- LAYAR GABUNG KODE ROOM & PENDAFTARAN MULTIPLAYER -->
+  <div id="registration-overlay">
+    <div class="reg-card">
+      <div class="reg-badge">📖 English Reading Kelas 9 SMP &bull; Narrative Text &bull; E-Certificate</div>
+      <h1 class="reg-title">Petualangan Narrative Text 3D</h1>
+      <p class="reg-desc">
+        Jelajahi dunia 3D dan kuasai keterampilan <strong>Reading Narrative Text</strong> (<strong>Timun Mas</strong>, <strong>Malin Kundang</strong>, &amp; <strong>Sangkuriang</strong>). Pilih <strong>Bermain Personal</strong> atau <strong>Join Team</strong> dengan Kode Kelas yang sama untuk meraih <strong>Sertifikat Juara! 🏆</strong>
+      </p>
+
+      <!-- Menu Pilihan Mode Permainan: Personal vs Join Team vs Guru -->
+      <div class="role-tabs">
+        <button type="button" class="role-tab-btn" id="tab-mode-personal" onclick="switchLobbyMode('personal')">👤 Bermain Personal</button>
+        <button type="button" class="role-tab-btn active" id="tab-mode-team" onclick="switchLobbyMode('team')">🤝 Join Team (Kode Sama)</button>
+        <button type="button" class="role-tab-btn" id="tab-mode-teacher" onclick="switchLobbyMode('teacher')">👨‍🏫 Guru (Atur Kode)</button>
+      </div>
+
+      <!-- Panel Verifikasi Token Admin Guru -->
+      <div class="admin-lock-box" id="teacher-token-box">
+        <div style="font-size:12px; font-weight:800; color:#FBBF24; margin-bottom:6px;">
+          🔒 Masukkan Token Admin Guru untuk Membuka Pengaturan Kode Tim/Kelas:
+        </div>
+        <div style="display:flex; gap:8px;">
+          <input type="password" class="form-input" id="input-admin-token" placeholder="Masukkan Token Admin (Default: GURU123)" style="flex:1;">
+          <button type="button" onclick="verifyTeacherTokenLobby()" style="background:#10B981; color:#fff; border:none; padding:0 16px; border-radius:8px; font-weight:900; font-size:12px; cursor:pointer; white-space:nowrap;">🔓 Buka Akses</button>
+        </div>
+        <div id="token-status-msg" style="font-size:11px; color:#94a3b8; margin-top:5px;">
+          *Token Admin standar adalah <strong>GURU123</strong>. Hanya guru yang terverifikasi yang dapat mengubah kode kelas aktif.
+        </div>
+      </div>
+
+      <div class="players-input-grid" id="lobby-inputs-grid">
+        <div class="player-input-box" id="player-name-box">
+          <div class="player-input-label">
+            <span>👤 Nama Lengkapmu (Untuk Sertifikat)</span>
+          </div>
+          <input type="text" class="player-input-field" id="input-player-name" value="" placeholder="Ketik namamu di sini..." maxlength="24">
+        </div>
+
+        <div class="player-input-box" id="room-code-box">
+          <div class="player-input-label">
+            <span id="room-code-label">🔑 Masukkan Kode Join Team / Kelas</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="text" class="player-input-field" id="input-room-code" value="NARRAT9" maxlength="10" placeholder="Ketik Kode Tim..." style="text-transform:uppercase; color:#FBBF24; letter-spacing:1.5px; cursor:text;" title="Masukkan Kode yang sama dengan temanmu untuk bertemu di game yang sama">
+            <button type="button" id="btn-gen-code" onclick="generateNewRoomCode()" style="display:none; background:#4F46E5; color:#fff; border:none; padding:6px 10px; border-radius:8px; font-weight:800; font-size:11px; cursor:pointer; white-space:nowrap;">🎲 Acak Kode</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="player-input-box" style="margin-bottom: 22px; text-align:left;">
+        <div class="player-input-label">🎨 Pilih Warna Kostum Petualangmu:</div>
+        <div class="color-picker-row" id="lobby-color-picker">
+          <div class="color-choice selected" data-color="#EF4444" style="background:#EF4444;" onclick="selectLobbyColor('#EF4444', this)"></div>
+          <div class="color-choice" data-color="#3B82F6" style="background:#3B82F6;" onclick="selectLobbyColor('#3B82F6', this)"></div>
+          <div class="color-choice" data-color="#10B981" style="background:#10B981;" onclick="selectLobbyColor('#10B981', this)"></div>
+          <div class="color-choice" data-color="#F59E0B" style="background:#F59E0B;" onclick="selectLobbyColor('#F59E0B', this)"></div>
+          <div class="color-choice" data-color="#A855F7" style="background:#A855F7;" onclick="selectLobbyColor('#A855F7', this)"></div>
+          <div class="color-choice" data-color="#EC4899" style="background:#EC4899;" onclick="selectLobbyColor('#EC4899', this)"></div>
+          <div class="color-choice" data-color="#06B6D4" style="background:#06B6D4;" onclick="selectLobbyColor('#06B6D4', this)"></div>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" onclick="startGame()">
+        🚀 Masuk ke Dunia Narrative Text 3D
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= HUD OVERLAY ================= -->
+  <div id="hud">
+    <!-- Top Bar -->
+    <div class="hud-top">
+      <!-- 4-Player Party Scoreboard -->
+      <div class="glass-card party-scoreboard interactive">
+        <div class="turn-banner">
+          <span id="hud-room-badge">🌐 ROOM: NARRAT9</span>
+          <span id="hud-mode-badge">📖 Kelas 9 SMP</span>
+        </div>
+        <div class="party-grid" id="party-scoreboard-grid">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Top Right Controls & Mini Radar -->
+      <div class="top-right-group">
+        <div class="hud-actions interactive">
+          <div class="glass-card scroll-counter-badge" title="Progres Gulungan Cerita Narrative Text">
+            <span>📜</span>
+            <span id="hud-scroll-count">0 / 4 Pos</span>
+          </div>
+          <button class="icon-btn" onclick="openTeleportModal()" title="Peta Pos Cerita (Teleport)">🗺️</button>
+          <button class="icon-btn" onclick="openWardrobeModal()" title="Ganti Kostum Avatar">👕</button>
+          <button class="icon-btn" onclick="openLeaderboardModal()" title="Podium & Peringkat">🏆</button>
+          <button class="icon-btn" onclick="openCertificateModal()" title="E-Sertifikat Juara">🎓</button>
+        </div>
+
+        <div id="radar-container" class="interactive" title="Mini Radar Dunia 3D">
+          <canvas id="radar-canvas" width="106" height="106"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interaction Prompt -->
+    <div id="interact-prompt" onclick="triggerNearbyStation()">
+      <span class="key-badge">E</span>
+      <span id="interact-prompt-text">Buka Pos Cerita Narrative Text</span>
+    </div>
+
+    <!-- Hint Pill -->
+    <div class="tap-hint-pill">
+      🎮 WASD / Joystick: Jalan &bull; Geser Layar: Putar Kamera &bull; Dekati Pos Bercahaya untuk Membaca Teks &amp; Kuis
+    </div>
+
+    <!-- Bottom Touch Controls -->
+    <div id="mobile-controls">
+      <div class="left-touch-group">
+        <div id="joystick-zone">
+          <div id="joystick-base">
+            <div id="joystick-handle"></div>
+          </div>
+        </div>
+        <div class="dpad-cluster">
+          <div></div>
+          <button class="dpad-btn" data-dir="up">▲</button>
+          <div></div>
+          <button class="dpad-btn" data-dir="left">◀</button>
+          <button class="dpad-btn" data-dir="down">▼</button>
+          <button class="dpad-btn" data-dir="right">▶</button>
+        </div>
+      </div>
+
+      <div class="mobile-buttons">
+        <button class="touch-btn touch-btn-cam" id="btn-cam-left" title="Putar Kamera Kiri">↺</button>
+        <button class="touch-btn touch-btn-cam" id="btn-cam-right" title="Putar Kamera Kanan">↻</button>
+        <button class="touch-btn touch-btn-voice" id="btn-voice-ptt" title="Tahan untuk Walkie-Talkie">
+          <span>🎙️</span>
+          <span class="touch-btn-sub">VOICE</span>
+        </button>
+        <button class="touch-btn touch-btn-jump" id="btn-jump" title="Lompat">
+          <span>⬆️</span>
+          <span class="touch-btn-sub">LOMPAT</span>
+        </button>
+        <button class="touch-btn touch-btn-action" id="btn-action" onclick="triggerNearbyStation()" title="Buka Materi/Kuis">
+          <span>📖</span>
+          <span class="touch-btn-sub">BACA</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-footnote">
+      <span>Roblox Cerdas 3D</span> &bull; Bahasa Inggris Kelas 9 SMP: Reading Narrative Text (Timun Mas, Malin Kundang &amp; Sangkuriang)
+    </div>
+  </div>
+
+  <!-- ================= LIVE CHAT BOX ================= -->
+  <div id="chat-widget" class="glass-card minimized">
+    <div class="chat-header" onclick="toggleChatWidget()">
+      <span>💬 Live Chat Kelas</span>
+      <span id="chat-toggle-icon">▲</span>
+    </div>
+    <div class="chat-messages" id="chat-messages">
+      <div class="chat-msg-item">
+        <span class="chat-msg-sender">Sistem:</span>
+        Selamat datang! Kunjungi Pos Pengantar, Timun Mas, Malin Kundang, dan Sangkuriang untuk menyelesaikan Reading Quiz!
+      </div>
+    </div>
+    <div class="chat-input-row">
+      <input type="text" class="chat-input-field" id="chat-input" placeholder="Ketik pesan diskusi..." maxlength="100">
+      <button class="chat-send-btn" onclick="sendChatMessage()">Kirim</button>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: READING & QUIZ STATION ================= -->
+  <div class="modal-overlay" id="station-modal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon" id="station-modal-icon">📖</span>
+          <div>
+            <div class="modal-title" id="station-modal-title">Judul Pos Cerita</div>
+            <div class="modal-subtitle" id="station-modal-subtitle">Narrative Text • Bahasa Inggris Kelas 9 SMP</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('station-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tab-bar" id="station-tab-bar">
+          <button class="tab-btn active" id="btn-tab-reading" onclick="switchStationTab('reading')">📖 Baca Teks &amp; Vocab</button>
+          <button class="tab-btn" id="btn-tab-quiz" onclick="switchStationTab('quiz')">📝 Kuis Reading (5 Soal)</button>
+        </div>
+
+        <!-- TAB 1: READING PASSAGE -->
+        <div id="station-reading-view">
+          <div id="station-reading-content"></div>
+          <button class="primary-btn" id="btn-go-to-quiz" onclick="switchStationTab('quiz')" style="margin-top: 12px;">
+            🚀 Lanjut ke Kuis Reading Comprehension →
+          </button>
+        </div>
+
+        <!-- TAB 2: QUIZ VIEW -->
+        <div id="station-quiz-view" style="display:none;">
+          <div class="quiz-turn-banner">
+            <span id="quiz-player-label">👤 Petualang</span>
+            <span id="quiz-progress-label">Soal 1 / 5</span>
+          </div>
+          <div class="quiz-stats">
+            <span id="quiz-indicator-label" style="color:#38BDF8; font-size:13px;">🎯 Indikator Reading</span>
+            <span class="timer-badge" id="quiz-timer">⏱️ 30d</span>
+          </div>
+          <div class="question-box" id="quiz-question-text"></div>
+          <div class="answers-grid" id="quiz-answers-grid"></div>
+          <div class="explanation-card" id="quiz-explanation"></div>
+          <button class="primary-btn" id="btn-quiz-next" style="display:none; margin-top: 14px;" onclick="nextQuizQuestion()">
+            Soal Berikutnya →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PETA POS (QUICK TELEPORT) ================= -->
+  <div class="modal-overlay" id="teleport-modal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon">🗺️</span>
+          <div>
+            <div class="modal-title">Peta Pos Narrative Text 3D</div>
+            <div class="modal-subtitle">Pilih pos untuk langsung berpindah (Teleport) atau baca materinya</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('teleport-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="teleport-list">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: WARDROBE ================= -->
+  <div class="modal-overlay" id="wardrobe-modal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon">👕</span>
+          <div>
+            <div class="modal-title">Lemari Kostum Petualang</div>
+            <div class="modal-subtitle">Sesuaikan warna baju &amp; topi avatar 3D kamu</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('wardrobe-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <h4 style="margin-bottom:10px; font-size:14px; color:#a5b4fc;">🎨 Warna Kostum</h4>
+        <div class="wardrobe-grid" id="wardrobe-color-grid"></div>
+        <h4 style="margin-bottom:10px; font-size:14px; color:#a5b4fc;">🎩 Aksesori Kepala</h4>
+        <div class="wardrobe-grid" id="wardrobe-hat-grid"></div>
+        <button class="primary-btn" onclick="closeModal('wardrobe-modal')">✅ Simpan Penampilan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PODIUM & LEADERBOARD ================= -->
+  <div class="modal-overlay" id="leaderboard-modal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon">🏆</span>
+          <div>
+            <div class="modal-title">Podium Juara Reading Narrative Text</div>
+            <div class="modal-subtitle">Peringkat skor sementara di Room Kelas 9 SMP</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('leaderboard-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="podium-container" id="podium-container"></div>
+        <div id="rank-list-container"></div>
+        <button class="primary-btn" onclick="closeModal('leaderboard-modal'); openCertificateModal();" style="margin-top:14px;">
+          🎓 Lihat &amp; Unduh E-Sertifikat
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: E-CERTIFICATE ================= -->
+  <div class="modal-overlay" id="certificate-modal">
+    <div class="modal-window">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon">🎓</span>
+          <div>
+            <div class="modal-title">E-Sertifikat Reading Narrative Text</div>
+            <div class="modal-subtitle">Penghargaan Keterampilan Reading Bahasa Inggris Kelas 9 SMP</div>
+          </div>
+        </div>
+        <button class="btn-close" onclick="closeModal('certificate-modal')">✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <div id="cert-canvas-wrapper">
+          <canvas id="certificate-canvas" width="800" height="560"></canvas>
+        </div>
+        <p style="font-size:12px; color:#94a3b8; margin-bottom:14px;">
+          Selesaikan seluruh pos bacaan (Timun Mas, Malin Kundang, &amp; Sangkuriang) untuk meraih predikat <strong>Master Reader</strong>!
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="primary-btn" style="flex:1;" onclick="downloadCertificatePDF()">📥 Unduh Sertifikat (PDF)</button>
+          <button class="primary-btn" style="flex:1; background:linear-gradient(135deg,#10B981,#059669);" onclick="downloadCertificatePNG()">🖼️ Simpan Gambar (PNG)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= GAME ENGINE & NARRATIVE TEXT LOGIC ================= -->
+  <script>
+    /* =========================================================================
+       1. MATERI READING NARRATIVE TEXT KELAS 9 SMP
+          (Pengantar, Timun Mas, Malin Kundang, Sangkuriang)
+       ========================================================================= */
+    const STATIONS_DATA = [
+      {
+        id: 'guide',
+        name: 'Pos 0: Pengantar Narrative Text',
+        shortName: 'Pengantar',
+        icon: '📚',
+        subtitle: 'Social Function, Generic Structure & Language Features (Kelas 9 SMP)',
+        pos: { x: 0, z: -18 },
+        color: 0x6366f1,
+        themeHex: '#6366F1',
+        hasQuiz: false,
+        readingHtml: `
+          <div class="reading-card">
+            <span class="structure-tag tag-orientation">What is a Narrative Text?</span>
+            <p><strong>Narrative Text</strong> adalah jenis teks Bahasa Inggris yang menceritakan rangkaian peristiwa imajinatif atau fiksi (seperti cerita rakyat/<em>folktales</em>, legenda, fabel, atau dongeng) secara kronologis di masa lampau.</p>
+            <p style="margin-top:8px; color:#a5b4fc;"><strong>Social Function (Tujuan):</strong> <em>To entertain or amuse the readers with a story, and to teach a moral value (pesan moral).</em></p>
+          </div>
+          <div class="reading-card">
+            <span class="structure-tag tag-complication">Generic Structure (Struktur Teks)</span>
+            <ul style="padding-left:18px; display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+              <li><strong>1. Orientation:</strong> Pengenalan tokoh (<em>who</em>), tempat (<em>where</em>), dan waktu cerita (<em>when</em>).</li>
+              <li><strong>2. Complication:</strong> Munculnya konflik atau masalah hingga mencapai klimaks yang dihadapi tokoh utama.</li>
+              <li><strong>3. Resolution:</strong> Penyelesaian masalah (<em>happy ending</em> atau <em>sad ending</em>).</li>
+              <li><strong>4. Re-orientation / Coda (Opsional):</strong> Penutup cerita atau pesan moral (<em>moral value</em>).</li>
+            </ul>
+          </div>
+          <div class="reading-card">
+            <span class="structure-tag tag-resolution">Language Features &amp; Reading Tips</span>
+            <ul style="padding-left:18px; display:flex; flex-direction:column; gap:6px; margin-top:4px;">
+              <li><strong>Simple Past Tense (Verb 2):</strong> <em>lived, planted, cursed, kicked, threw.</em></li>
+              <li><strong>Adverb of Time &amp; Connectives:</strong> <em>Once upon a time, Long ago, Then, Suddenly, Finally.</em></li>
+              <li><strong>Reading Strategy:</strong> Gunakan <em>Skimming</em> untuk mencari ide pokok &amp; tujuan teks, serta <em>Scanning</em> untuk mencari informasi rinci dan rujukan kata ganti (<em>he, she, it, they</em>).</li>
+            </ul>
+          </div>
+        `
+      },
+      {
+        id: 'timun_mas',
+        name: 'Pos 1: Timun Mas',
+        shortName: 'Timun Mas',
+        icon: '🥒',
+        subtitle: 'Indonesian Folktale from Central Java • Reading Comprehension',
+        pos: { x: -22, z: 4 },
+        color: 0xf59e0b,
+        themeHex: '#F59E0B',
+        hasQuiz: true,
+        paragraphs: [
+          {
+            tag: 'Orientation',
+            tagClass: 'tag-orientation',
+            text: 'Once upon a time, in a quiet village in Central Java, lived a poor old widow named Mbok Srini. She lived alone and desperately wished to have a child. One day, she met a terrifying green giant named Buto Ijo in the forest. Buto Ijo offered her a magical cucumber seed on one condition: when the child turned seventeen years old, Mbok Srini had to give the child back to him to be eaten. Out of desperation, she agreed.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'Mbok Srini planted the seed in her yard. Two weeks later, a large golden cucumber grew. When she cut it open, she found a beautiful baby girl inside and named her Timun Mas. Years passed, and Timun Mas grew into a smart, kind, and brave teenager. As her seventeenth birthday approached, Mbok Srini became very worried. She went to a wise hermit on a mountain for help. The hermit gave her four small bundles containing cucumber seeds, needles, salt, and shrimp paste.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'On Timun Mas’s seventeenth birthday, Buto Ijo came roaring to their house to claim his promise. Mbok Srini told Timun Mas to run away and gave her the four magical bundles. Buto Ijo chased her fiercely. First, Timun Mas threw the cucumber seeds, which grew into tangled vines. Next, she threw the needles, turning them into a dense bamboo forest. Then, she threw the salt, which transformed into a wide salty sea, yet the giant still managed to swim across.'
+          },
+          {
+            tag: 'Resolution',
+            tagClass: 'tag-resolution',
+            text: 'Exhausted and cornered, Timun Mas threw her final bundle: the shrimp paste. Suddenly, the ground turned into a deep, boiling lake of mud. Buto Ijo fell right into it and could not escape. He sank and drowned in the boiling mud. Timun Mas returned safely to Mbok Srini, and they lived happily and peacefully ever after.'
+          }
+        ],
+        vocab: [
+          { word: 'widow (n)', meaning: 'janda' },
+          { word: 'desperately (adv)', meaning: 'dengan putus asa' },
+          { word: 'hermit (n)', meaning: 'pertapa' },
+          { word: 'bundles (n)', meaning: 'bungkusan' },
+          { word: 'shrimp paste (n)', meaning: 'terasi' },
+          { word: 'drowned (v)', meaning: 'tenggelam' }
+        ],
+        questions: [
+          {
+            indicator: 'Social Function (Tujuan Teks)',
+            q: 'What is the social function of the story "Timun Mas" above?',
+            options: [
+              'To describe how to plant golden cucumbers in a yard',
+              'To entertain the readers with a folktale from Central Java',
+              'To explain the daily habits of a giant in the forest',
+              'To persuade readers to visit mountains in Central Java'
+            ],
+            answer: 1,
+            explanation: 'Social function dari Narrative Text adalah untuk menghibur pembaca (to entertain/amuse the readers) dengan sebuah cerita rakyat.'
+          },
+          {
+            indicator: 'Detailed Information',
+            q: 'What was Buto Ijo’s condition for giving Mbok Srini the magical cucumber seed?',
+            options: [
+              'Mbok Srini had to give him all her harvest every year.',
+              'Timun Mas had to work as his servant in the forest.',
+              'Mbok Srini had to return the child when she turned seventeen.',
+              'Mbok Srini had to pay him with gold and jewels.'
+            ],
+            answer: 2,
+            explanation: 'Pada paragraf Orientation disebutkan: "when the child turned seventeen years old, Mbok Srini had to give the child back to him to be eaten."'
+          },
+          {
+            indicator: 'Detailed Information',
+            q: 'Which magical item from the hermit finally defeated Buto Ijo?',
+            options: [
+              'The cucumber seeds',
+              'The needles',
+              'The salt',
+              'The shrimp paste'
+            ],
+            answer: 3,
+            explanation: 'Pada paragraf Resolution, bungkusan terakhir berupa terasi (shrimp paste) berubah menjadi danau lumpur mendidih yang menenggelamkan Buto Ijo.'
+          },
+          {
+            indicator: 'Word Reference (Rujukan Kata)',
+            q: '"When she cut <u>it</u> open, she found a beautiful baby girl inside..." (Paragraph 2). The underlined word refers to...',
+            options: [
+              'the seed',
+              'the yard',
+              'the large golden cucumber',
+              'the small bundle'
+            ],
+            answer: 2,
+            explanation: 'Kata ganti "it" merujuk pada benda tunggal pada kalimat sebelumnya, yaitu "a large golden cucumber".'
+          },
+          {
+            indicator: 'Moral Value (Pesan Moral)',
+            q: 'What moral value can we learn from the story of Timun Mas?',
+            options: [
+              'Think carefully before making a promise, and stay brave and clever in facing danger.',
+              'We should always trust strangers who offer magical gifts.',
+              'Living alone is always better than having a family.',
+              'Running away from problems is impossible.'
+            ],
+            answer: 0,
+            explanation: 'Kisah ini mengajarkan untuk tidak membuat janji gegabah serta tetap berani dan cerdik saat menghadapi bahaya.'
+          }
+        ]
+      },
+      {
+        id: 'malin_kundang',
+        name: 'Pos 2: Malin Kundang',
+        shortName: 'Malin Kundang',
+        icon: '⛵',
+        subtitle: 'Indonesian Folktale from West Sumatra • Reading Comprehension',
+        pos: { x: 22, z: 4 },
+        color: 0x06b6d4,
+        themeHex: '#06B6D4',
+        hasQuiz: true,
+        paragraphs: [
+          {
+            tag: 'Orientation',
+            tagClass: 'tag-orientation',
+            text: 'A long time ago, in a small coastal village in West Sumatra, lived a poor woman and her only son, Malin Kundang. Malin’s father had passed away when he was very young, so his mother worked hard as a fish seller to raise him. Malin grew up to be a healthy, diligent, and strong boy who loved his mother dearly.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'One day, a large merchant ship anchored near their village. Malin saw this as an opportunity to change their fate. He asked his mother’s permission to sail with the merchants and seek fortune in another land. Although his mother felt heartbroken, she finally let him go and prayed for his safety every single day. Years passed, and Malin worked very hard until he became a wealthy merchant who owned a grand ship and married a noble woman.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'One day, Malin’s magnificent ship docked at his hometown. Hearing the news of her son’s return, his old mother ran eagerly to the harbor wearing her ragged clothes. She called out his name and tried to hug him. However, Malin felt deeply ashamed to admit that the poor old woman was his mother in front of his elegant wife. Coldly, he pushed her away and shouted, "Go away, old beggar! I do not know you!"'
+          },
+          {
+            tag: 'Resolution',
+            tagClass: 'tag-resolution',
+            text: 'His mother was devastated and wept bitterly. Feeling deeply hurt by her son’s arrogance, she raised her hands to the sky and prayed to God. "Oh God, if he is truly my son, I curse him into a stone!" Suddenly, a violent storm struck and wrecked Malin’s ship. Malin was thrown onto the shore, and slowly his body hardened and turned into a stone shaped like a kneeling man.'
+          }
+        ],
+        vocab: [
+          { word: 'coastal (adj)', meaning: 'pesisir pantai' },
+          { word: 'merchant (n)', meaning: 'pedagang / saudagar' },
+          { word: 'ragged (adj)', meaning: 'compang-camping / lusuh' },
+          { word: 'ashamed (adj)', meaning: 'malu' },
+          { word: 'devastated (adj)', meaning: 'sangat hancur hatinya' },
+          { word: 'arrogance (n)', meaning: 'kesombongan' }
+        ],
+        questions: [
+          {
+            indicator: 'Detailed Information',
+            q: 'Why did Malin Kundang decide to sail away from his village?',
+            options: [
+              'He wanted to search for his missing father.',
+              'He was angry with his mother.',
+              'He wanted to seek fortune and improve their life.',
+              'He was forced by the ship captain to work.'
+            ],
+            answer: 2,
+            explanation: 'Di paragraf 2 tertulis: "Malin saw this as an opportunity to change their fate... and seek fortune in another land."'
+          },
+          {
+            indicator: 'Implicit Information',
+            q: 'Why did Malin Kundang refuse to recognize his own mother at the harbor?',
+            options: [
+              'Because he had lost his memory during the voyage.',
+              'Because he was embarrassed by her poor appearance in front of his wife.',
+              'Because his mother did not bring him any gifts.',
+              'Because he thought she was a different person.'
+            ],
+            answer: 1,
+            explanation: 'Paragraf 3 menjelaskan: "Malin felt deeply ashamed to admit that the poor old woman was his mother in front of his elegant wife."'
+          },
+          {
+            indicator: 'Vocabulary in Context',
+            q: '"His mother was <u>devastated</u> and wept bitterly." (Paragraph 4). The closest meaning to the underlined word is...',
+            options: [
+              'extremely happy',
+              'very shocked and deeply sad',
+              'slightly tired',
+              'calm and peaceful'
+            ],
+            answer: 1,
+            explanation: 'Kata "devastated" berarti sangat sedih dan hancur hatinya (very shocked and deeply sad).'
+          },
+          {
+            indicator: 'Generic Structure',
+            q: 'What is the main idea of the last paragraph (Resolution)?',
+            options: [
+              'Malin Kundang married a wealthy woman.',
+              'Malin’s mother worked hard as a fish seller.',
+              'Malin was cursed into a stone after disobeying his mother.',
+              'Malin asked permission to sail on a merchant ship.'
+            ],
+            answer: 2,
+            explanation: 'Paragraf Resolution menceritakan penyelesaian akhir di mana Malin dikutuk menjadi batu akibat kedurhakaannya.'
+          },
+          {
+            indicator: 'Moral Value (Pesan Moral)',
+            q: 'What lesson can we learn from The Legend of Malin Kundang?',
+            options: [
+              'We must always respect and love our parents regardless of our wealth or status.',
+              'Sailing on a big ship is always dangerous.',
+              'Becoming rich always makes people forget their hometown.',
+              'We should never leave our village to find a job.'
+            ],
+            answer: 0,
+            explanation: 'Pesan moralnya adalah kita harus selalu menghormati dan menyayangi orang tua dalam kondisi apa pun.'
+          }
+        ]
+      },
+      {
+        id: 'sangkuriang',
+        name: 'Pos 3: Sangkuriang',
+        shortName: 'Sangkuriang',
+        icon: '⛰️',
+        subtitle: 'Indonesian Folktale from West Java • Reading Comprehension',
+        pos: { x: 0, z: 22 },
+        color: 0x10b981,
+        themeHex: '#10B981',
+        hasQuiz: true,
+        paragraphs: [
+          {
+            tag: 'Orientation',
+            tagClass: 'tag-orientation',
+            text: 'Long ago, in the kingdom of Priangan in West Java, lived a beautiful princess named Dayang Sumbi. She had a son named Sangkuriang and a loyal dog named Tumang. Unknown to Sangkuriang, Tumang was actually his father, a god who had been cursed into a dog. One day, Dayang Sumbi asked Sangkuriang to hunt a deer in the forest, so he went with Tumang.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'After hunting all day without finding any deer, Sangkuriang felt desperate and afraid of disappointing his mother. Seeing Tumang, he foolishly killed the dog and brought its heart home, claiming it was a deer’s heart. When Dayang Sumbi discovered the truth, she was furious. She hit Sangkuriang’s head with a wooden spoon, leaving a deep scar, and banished him from their home.'
+          },
+          {
+            tag: 'Complication',
+            tagClass: 'tag-complication',
+            text: 'Years later, Sangkuriang grew into a handsome and powerful young man, while Dayang Sumbi remained eternally young. By chance, they met again and fell in love without recognizing each other. However, one day Dayang Sumbi noticed the scar on Sangkuriang’s forehead and realized he was her own son. To cancel their wedding, she set an impossible condition: Sangkuriang had to dam the Citarum River to create a giant lake and build a huge boat before dawn.'
+          },
+          {
+            tag: 'Resolution',
+            tagClass: 'tag-resolution',
+            text: 'With the help of supernatural spirits, Sangkuriang almost finished the boat before sunrise. Terrified that he would succeed, Dayang Sumbi waved a bright red silk cloth in the eastern sky. The glowing light tricked the roosters into crowing early, making the spirits flee because they thought morning had arrived. Furious at being deceived, Sangkuriang kicked the unfinished boat upside down, turning it into Mount Tangkuban Perahu.'
+          }
+        ],
+        vocab: [
+          { word: 'loyal (adj)', meaning: 'setia' },
+          { word: 'furious (adj)', meaning: 'sangat marah' },
+          { word: 'scar (n)', meaning: 'bekas luka' },
+          { word: 'banished (v)', meaning: 'mengusir' },
+          { word: 'dawn (n)', meaning: 'fajar / subuh' },
+          { word: 'deceived (v)', meaning: 'ditipu / diperdaya' }
+        ],
+        questions: [
+          {
+            indicator: 'Detailed Information',
+            q: 'Why did Dayang Sumbi hit Sangkuriang and banish him from home?',
+            options: [
+              'Because he failed to build a giant boat.',
+              'Because he killed Tumang, who was actually his father.',
+              'Because he refused to hunt a deer in the forest.',
+              'Because he wandered away without permission.'
+            ],
+            answer: 1,
+            explanation: 'Di paragraf 2 dijelaskan bahwa Dayang Sumbi sangat marah saat mengetahui Sangkuriang membunuh Tumang.'
+          },
+          {
+            indicator: 'Detailed Information',
+            q: 'How did Dayang Sumbi realize that the young man she met was Sangkuriang?',
+            options: [
+              'From the story he told about the forest',
+              'From the magical spirits following him',
+              'From the scar on his forehead',
+              'From the wooden spoon he carried'
+            ],
+            answer: 2,
+            explanation: 'Paragraf 3 menyatakan: "Dayang Sumbi noticed the scar on Sangkuriang’s forehead and realized he was her own son."'
+          },
+          {
+            indicator: 'Detailed Information',
+            q: 'What did Dayang Sumbi do to trick the spirits into stopping their work?',
+            options: [
+              'She destroyed the dam on the Citarum River.',
+              'She waved a bright red silk cloth in the east to look like sunrise.',
+              'She hid all of Sangkuriang’s tools.',
+              'She asked the villagers to shout at the spirits.'
+            ],
+            answer: 1,
+            explanation: 'Di paragraf 4: "Dayang Sumbi waved a bright red silk cloth in the eastern sky" sehingga ayam jantan berkokok lebih awal.'
+          },
+          {
+            indicator: 'Word Reference (Rujukan Kata)',
+            q: '"...making the spirits flee because <u>they</u> thought morning had arrived." (Paragraph 4). The underlined word refers to...',
+            options: [
+              'Dayang Sumbi and Sangkuriang',
+              'the roosters',
+              'the supernatural spirits',
+              'the villagers'
+            ],
+            answer: 2,
+            explanation: 'Kata ganti "they" merujuk pada "the spirits" (para makhluk halus) yang melarikan diri karena mengira pagi telah tiba.'
+          },
+          {
+            indicator: 'Moral Value (Pesan Moral)',
+            q: 'What can we learn from Sangkuriang’s character in the story?',
+            options: [
+              'Uncontrolled anger and dishonesty can lead to regret and destruction.',
+              'We should always ask supernatural spirits to finish our tasks.',
+              'Hunting in the forest is the best way to prove our strength.',
+              'Building a boat in one night is an easy task.'
+            ],
+            answer: 0,
+            explanation: 'Kisah Sangkuriang mengajarkan bahwa kebohongan dan amarah yang tidak terkendali hanya membawa penyesalan.'
+          }
+        ]
+      }
+    ];
+
+    /* =========================================================================
+       2. GLOBAL APPLICATION STATE
+       ========================================================================= */
+    const state = {
+      started: false,
+      mode: 'team', // 'personal', 'team', 'teacher'
+      teacherUnlocked: false,
+      playerName: 'Siswa 9A',
+      roomCode: 'NARRAT9',
+      playerColor: '#EF4444',
+      playerHat: 'none',
+      score: 0,
+      completedStations: new Set(),
+      stationScores: { timun_mas: 0, malin_kundang: 0, sangkuriang: 0 },
+      partyMembers: [],
+      nearbyStation: null,
+      activeStation: null,
+      quizIndex: 0,
+      quizTimerInterval: null,
+      quizTimeLeft: 30,
+      quizAnswered: false,
+      mqttClient: null,
+      remotePlayers: {}
+    };
+
+    const COSTUME_COLORS = [
+      { name: 'Merah Berani', hex: '#EF4444' },
+      { name: 'Biru Samudra', hex: '#3B82F6' },
+      { name: 'Hijau Rimba', hex: '#10B981' },
+      { name: 'Emas Timun', hex: '#F59E0B' },
+      { name: 'Ungu Legenda', hex: '#A855F7' },
+      { name: 'Pink Ceria', hex: '#EC4899' },
+      { name: 'Cyan Langit', hex: '#06B6D4' }
+    ];
+
+    const HAT_OPTIONS = [
+      { id: 'none', name: 'Tanpa Topi', icon: '🧑' },
+      { id: 'crown', name: 'Mahkota Juara', icon: '👑' },
+      { id: 'cap', name: 'Topi Petualang', icon: '🧢' },
+      { id: 'grad', name: 'Toga Wisuda', icon: '🎓' }
+    ];
+
+    /* =========================================================================
+       3. LOBBY & REGISTRATION LOGIC
+       ========================================================================= */
+    function switchLobbyMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll('.role-tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tab-mode-${mode}`).classList.add('active');
+
+      const tokenBox = document.getElementById('teacher-token-box');
+      const roomBox = document.getElementById('room-code-box');
+      const genBtn = document.getElementById('btn-gen-code');
+      const roomLabel = document.getElementById('room-code-label');
+
+      if (mode === 'personal') {
+        tokenBox.style.display = 'none';
+        roomBox.style.opacity = '0.5';
+        roomLabel.textContent = '🔒 Mode Personal (Offline / Solo)';
+        genBtn.style.display = 'none';
+      } else if (mode === 'team') {
+        tokenBox.style.display = 'none';
+        roomBox.style.opacity = '1';
+        roomLabel.textContent = '🔑 Masukkan Kode Join Team / Kelas';
+        genBtn.style.display = 'none';
+      } else if (mode === 'teacher') {
+        tokenBox.style.display = 'block';
+        roomBox.style.opacity = '1';
+        roomLabel.textContent = '👨‍🏫 Kode Kelas Aktif (Atur oleh Guru)';
+        genBtn.style.display = state.teacherUnlocked ? 'inline-block' : 'none';
+      }
+    }
+
+    function verifyTeacherTokenLobby() {
+      const tokenVal = document.getElementById('input-admin-token').value.trim().toUpperCase();
+      const statusEl = document.getElementById('token-status-msg');
+      if (tokenVal === 'GURU123') {
+        state.teacherUnlocked = true;
+        statusEl.innerHTML = '<span style="color:#10B981; font-weight:800;">✅ Token terverifikasi! Anda dapat mengacak atau menentukan Kode Kelas.</span>';
+        document.getElementById('btn-gen-code').style.display = 'inline-block';
+        showToast('🔓 Akses Admin Guru terbuka!', '✨');
+      } else {
+        statusEl.innerHTML = '<span style="color:#EF4444; font-weight:800;">❌ Token salah! Gunakan token default: GURU123</span>';
+      }
+    }
+
+    function generateNewRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = 'NR9';
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      document.getElementById('input-room-code').value = code;
+      showToast(`🎲 Kode Kelas baru dibuat: ${code}`, '🔑');
+    }
+
+    function selectLobbyColor(hex, el) {
+      state.playerColor = hex;
+      document.querySelectorAll('#lobby-color-picker .color-choice').forEach(c => c.classList.remove('selected'));
+      if (el) el.classList.add('selected');
+    }
+
+    function startGame() {
+      const nameInput = document.getElementById('input-player-name').value.trim();
+      const roomInput = document.getElementById('input-room-code').value.trim().toUpperCase();
+
+      state.playerName = nameInput || 'Petualang 9SMP';
+      state.roomCode = state.mode === 'personal' ? 'SOLO' : (roomInput || 'NARRAT9');
+      state.started = true;
+
+      // Setup initial scoreboard party
+      state.partyMembers = [
+        { id: 'self', name: state.playerName, color: state.playerColor, score: 0, isSelf: true },
+        { id: 'bot1', name: 'TimunBot', color: '#F59E0B', score: 20, isBot: true },
+        { id: 'bot2', name: 'MalinBot', color: '#06B6D4', score: 10, isBot: true },
+        { id: 'bot3', name: 'SangkuriBot', color: '#10B981', score: 15, isBot: true }
+      ];
+
+      document.getElementById('hud-room-badge').textContent = state.mode === 'personal' ? '👤 MODE SOLO' : `🌐 ROOM: ${state.roomCode}`;
+      document.getElementById('registration-overlay').style.display = 'none';
+
+      // Update 3D avatar color & nameplate
+      updatePlayerAvatarAppearance();
+      renderScoreboard();
+
+      // Connect MQTT multiplayer if Team/Teacher mode
+      if (state.mode !== 'personal') {
+        initMultiplayerMQTT();
+      }
+
+      showToast(`Selamat datang, ${state.playerName}! Kunjungi 4 Pos Narrative Text!`, '📖');
+    }
+
+    /* =========================================================================
+       4. MULTIPLAYER SYNC (MQTT OVER WEBSOCKET WITH SAFE FALLBACK)
+       ========================================================================= */
+    function initMultiplayerMQTT() {
+      try {
+        if (typeof mqtt === 'undefined') return;
+        const brokerUrl = 'wss://broker.emqx.io:8084/mqtt';
+        const clientId = 'rc9_' + Math.random().toString(16).slice(2, 10);
+        const topicBase = `roblox_cerdas_narrative_9smp/${state.roomCode}`;
+
+        const client = mqtt.connect(brokerUrl, {
+          clientId,
+          clean: true,
+          connectTimeout: 4000,
+          reconnectPeriod: 0
+        });
+
+        client.on('connect', () => {
+          state.mqttClient = client;
+          client.subscribe(`${topicBase}/#`);
+          publishPlayerState();
+          addChatMessage('Sistem', `Terhubung ke Room Kelas ${state.roomCode}!`);
+        });
+
+        client.on('message', (topic, message) => {
+          try {
+            const payload = JSON.parse(message.toString());
+            if (payload.senderId === clientId) return;
+
+            if (topic.endsWith('/chat')) {
+              addChatMessage(payload.name, payload.text);
+            } else if (topic.endsWith('/state')) {
+              const existing = state.partyMembers.find(m => m.id === payload.senderId);
+              if (existing) {
+                existing.score = payload.score;
+                existing.color = payload.color;
+                existing.name = payload.name;
+              } else {
+                // Replace a bot slot if real player joins
+                const botIdx = state.partyMembers.findIndex(m => m.isBot);
+                const newMember = { id: payload.senderId, name: payload.name, color: payload.color, score: payload.score, isBot: false };
+                if (botIdx !== -1) state.partyMembers[botIdx] = newMember;
+                else state.partyMembers.push(newMember);
+              }
+              renderScoreboard();
+            } else if (topic.endsWith('/voice')) {
+              showVoiceBanner(`${payload.name} sedang berbicara via Walkie-Talkie...`);
+            }
+          } catch (e) {}
+        });
+
+        client.on('error', () => {
+          // Graceful offline fallback
+          client.end();
+        });
+      } catch (err) {
+        // Continue smoothly offline
+      }
+    }
+
+    function publishPlayerState() {
+      if (!state.mqttClient || !state.mqttClient.connected) return;
+      const topic = `roblox_cerdas_narrative_9smp/${state.roomCode}/state`;
+      state.mqttClient.publish(topic, JSON.stringify({
+        senderId: state.mqttClient.options.clientId,
+        name: state.playerName,
+        color: state.playerColor,
+        score: state.score
+      }));
+    }
+
+    /* =========================================================================
+       5. HUD, SCOREBOARD, CHAT & TOAST FUNCTIONS
+       ========================================================================= */
+    let toastTimeout = null;
+    function showToast(text, icon = '✨') {
+      const banner = document.getElementById('toast-banner');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-text').textContent = text;
+      banner.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => banner.classList.remove('show'), 3200);
+    }
+
+    let voiceBannerTimeout = null;
+    function showVoiceBanner(text) {
+      const el = document.getElementById('voice-feed-banner');
+      document.getElementById('voice-feed-text').textContent = text;
+      el.classList.add('active');
+      clearTimeout(voiceBannerTimeout);
+      voiceBannerTimeout = setTimeout(() => el.classList.remove('active'), 2400);
+    }
+
+    function renderScoreboard() {
+      const grid = document.getElementById('party-scoreboard-grid');
+      const selfMember = state.partyMembers.find(m => m.isSelf);
+      if (selfMember) {
+        selfMember.score = state.score;
+        selfMember.color = state.playerColor;
+        selfMember.name = state.playerName;
+      }
+
+      const sorted = [...state.partyMembers].sort((a, b) => b.score - a.score).slice(0, 4);
+      grid.innerHTML = sorted.map(m => `
+        <div class="party-member-card ${m.isSelf ? 'active-turn' : ''}" onclick="openLeaderboardModal()">
+          <div class="member-left">
+            <span class="member-avatar-dot" style="background:${m.color};"></span>
+            <span class="member-name">${escapeHtml(m.name)}</span>
+          </div>
+          <span class="member-score">${m.score}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('hud-scroll-count').textContent = `${state.completedStations.size} / 4 Pos`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[m]));
+    }
+
+    function toggleChatWidget() {
+      const w = document.getElementById('chat-widget');
+      const icon = document.getElementById('chat-toggle-icon');
+      w.classList.toggle('minimized');
+      icon.textContent = w.classList.contains('minimized') ? '▲' : '▼';
+    }
+
+    function addChatMessage(sender, text) {
+      const box = document.getElementById('chat-messages');
+      const item = document.createElement('div');
+      item.className = 'chat-msg-item';
+      item.innerHTML = `<span class="chat-msg-sender">${escapeHtml(sender)}:</span> ${escapeHtml(text)}`;
+      box.appendChild(item);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      addChatMessage(state.playerName, text);
+
+      if (state.mqttClient && state.mqttClient.connected) {
+        state.mqttClient.publish(`roblox_cerdas_narrative_9smp/${state.roomCode}/chat`, JSON.stringify({
+          senderId: state.mqttClient.options.clientId,
+          name: state.playerName,
+          text
+        }));
+      }
+    }
+
+    document.getElementById('chat-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendChatMessage();
+    });
+
+    /* =========================================================================
+       6. MODALS: STATION READING & QUIZ, TELEPORT, WARDROBE, PODIUM, CERTIFICATE
+       ========================================================================= */
+    function openModal(id) {
+      document.getElementById(id).classList.add('active');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+      if (id === 'station-modal') {
+        clearInterval(state.quizTimerInterval);
+      }
+    }
+
+    function triggerNearbyStation() {
+      if (!state.nearbyStation) {
+        openTeleportModal();
+        return;
+      }
+      openStationModal(state.nearbyStation);
+    }
+
+    function openStationModal(station) {
+      state.activeStation = station;
+      document.getElementById('station-modal-icon').textContent = station.icon;
+      document.getElementById('station-modal-title').textContent = station.name;
+      document.getElementById('station-modal-subtitle').textContent = station.subtitle;
+
+      const tabBar = document.getElementById('station-tab-bar');
+      const goQuizBtn = document.getElementById('btn-go-to-quiz');
+
+      if (!station.hasQuiz) {
+        tabBar.style.display = 'none';
+        goQuizBtn.textContent = '✅ Selesai Membaca Pengantar (+20 Poin)';
+        goQuizBtn.onclick = () => {
+          if (!state.completedStations.has('guide')) {
+            state.completedStations.add('guide');
+            state.score += 20;
+            renderScoreboard();
+            publishPlayerState();
+            showToast('🎉 +20 Poin! Kamu telah memahami dasar Narrative Text!', '📚');
+          }
+          closeModal('station-modal');
+        };
+        document.getElementById('station-reading-content').innerHTML = station.readingHtml;
+      } else {
+        tabBar.style.display = 'flex';
+        goQuizBtn.textContent = '🚀 Lanjut ke Kuis Reading Comprehension →';
+        goQuizBtn.onclick = () => switchStationTab('quiz');
+
+        // Build structured reading passage + vocabulary builder
+        const paragraphsHtml = station.paragraphs.map(p => `
+          <div class="reading-card">
+            <span class="structure-tag ${p.tagClass}">${p.tag}</span>
+            <p>${p.text}</p>
+          </div>
+        `).join('');
+
+        const vocabHtml = `
+          <div class="reading-card" style="border-color: rgba(129, 140, 248, 0.35);">
+            <span class="structure-tag tag-orientation">🔤 Vocabulary Builder (Kosakata Penting)</span>
+            <div class="vocab-grid">
+              ${station.vocab.map(v => `
+                <div class="vocab-chip">
+                  <span class="vocab-word">${v.word}</span>
+                  <span class="vocab-meaning">${v.meaning}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('station-reading-content').innerHTML = paragraphsHtml + vocabHtml;
+      }
+
+      switchStationTab('reading');
+      openModal('station-modal');
+    }
+
+    function switchStationTab(tab) {
+      const readView = document.getElementById('station-reading-view');
+      const quizView = document.getElementById('station-quiz-view');
+      const btnRead = document.getElementById('btn-tab-reading');
+      const btnQuiz = document.getElementById('btn-tab-quiz');
+
+      clearInterval(state.quizTimerInterval);
+
+      if (tab === 'reading') {
+        readView.style.display = 'block';
+        quizView.style.display = 'none';
+        btnRead.classList.add('active');
+        btnQuiz.classList.remove('active');
+      } else {
+        readView.style.display = 'none';
+        quizView.style.display = 'block';
+        btnRead.classList.remove('active');
+        btnQuiz.classList.add('active');
+        startStationQuiz();
+      }
+    }
+
+    function startStationQuiz() {
+      state.quizIndex = 0;
+      renderQuizQuestion();
+    }
+
+    function renderQuizQuestion() {
+      const station = state.activeStation;
+      if (!station || !station.questions) return;
+
+      const qObj = station.questions[state.quizIndex];
+      state.quizAnswered = false;
+      state.quizTimeLeft = 30;
+
+      document.getElementById('quiz-player-label').textContent = `👤 ${state.playerName}`;
+      document.getElementById('quiz-progress-label').textContent = `Soal ${state.quizIndex + 1} / ${station.questions.length}`;
+      document.getElementById('quiz-indicator-label').textContent = `🎯 ${qObj.indicator}`;
+      document.getElementById('quiz-question-text').innerHTML = qObj.q;
+
+      const expCard = document.getElementById('quiz-explanation');
+      expCard.style.display = 'none';
+      expCard.innerHTML = '';
+
+      const nextBtn = document.getElementById('btn-quiz-next');
+      nextBtn.style.display = 'none';
+      nextBtn.textContent = state.quizIndex < station.questions.length - 1 ? 'Soal Berikutnya →' : '🏁 Selesaikan Pos Ini';
+
+      const letters = ['A', 'B', 'C', 'D'];
+      const grid = document.getElementById('quiz-answers-grid');
+      grid.innerHTML = qObj.options.map((opt, idx) => `
+        <button class="answer-btn" onclick="submitQuizAnswer(${idx}, this)">
+          <span style="background:rgba(255,255,255,0.12); padding:3px 9px; border-radius:6px; font-weight:900;">${letters[idx]}</span>
+          <span>${opt}</span>
+        </button>
+      `).join('');
+
+      // Start countdown timer
+      const timerEl = document.getElementById('quiz-timer');
+      timerEl.textContent = `⏱️ ${state.quizTimeLeft}d`;
+      timerEl.classList.remove('warning');
+
+      clearInterval(state.quizTimerInterval);
+      state.quizTimerInterval = setInterval(() => {
+        state.quizTimeLeft--;
+        timerEl.textContent = `⏱️ ${state.quizTimeLeft}d`;
+        if (state.quizTimeLeft <= 10) timerEl.classList.add('warning');
+        if (state.quizTimeLeft <= 0) {
+          clearInterval(state.quizTimerInterval);
+          submitQuizAnswer(-1, null);
+        }
+      }, 1000);
+    }
+
+    function submitQuizAnswer(selectedIdx, btnEl) {
+      if (state.quizAnswered) return;
+      state.quizAnswered = true;
+      clearInterval(state.quizTimerInterval);
+
+      const station = state.activeStation;
+      const qObj = station.questions[state.quizIndex];
+      const buttons = document.querySelectorAll('#quiz-answers-grid .answer-btn');
+
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (i === qObj.answer) b.classList.add('correct');
+        else if (i === selectedIdx && selectedIdx !== qObj.answer) b.classList.add('wrong');
+      });
+
+      const expCard = document.getElementById('quiz-explanation');
+      const isCorrect = selectedIdx === qObj.answer;
+
+      if (isCorrect) {
+        const bonus = state.quizTimeLeft > 15 ? 25 : 20;
+        state.score += bonus;
+        state.stationScores[station.id] = Math.min(5, (state.stationScores[station.id] || 0) + 1);
+        expCard.innerHTML = `<strong style="color:#10B981;">✅ Jawaban Benar! (+${bonus} Poin)</strong><br>${qObj.explanation}`;
+        showToast(`Benar! +${bonus} Poin Reading`, '🌟');
+      } else {
+        const msg = selectedIdx === -1 ? '⏰ Waktu Habis!' : '❌ Kurang Tepat!';
+        expCard.innerHTML = `<strong style="color:#F43F5E;">${msg}</strong><br>${qObj.explanation}`;
+      }
+
+      expCard.style.display = 'block';
+      document.getElementById('btn-quiz-next').style.display = 'block';
+      renderScoreboard();
+      publishPlayerState();
+    }
+
+    function nextQuizQuestion() {
+      const station = state.activeStation;
+      if (state.quizIndex < station.questions.length - 1) {
+        state.quizIndex++;
+        renderQuizQuestion();
+      } else {
+        state.completedStations.add(station.id);
+        renderScoreboard();
+        publishPlayerState();
+        closeModal('station-modal');
+        showToast(`🏆 Pos ${station.shortName} selesai! Cek Podium atau lanjut ke pos berikutnya!`, '🎉');
+      }
+    }
+
+    /* Teleport Map Modal */
+    function openTeleportModal() {
+      const list = document.getElementById('teleport-list');
+      list.innerHTML = STATIONS_DATA.map(st => {
+        const done = state.completedStations.has(st.id);
+        return `
+          <div class="rank-list-item" style="gap:10px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <span style="font-size:24px;">${st.icon}</span>
+              <div>
+                <div style="font-weight:900; font-size:14px;">${st.name} ${done ? '✅' : ''}</div>
+                <div style="font-size:11px; color:#94a3b8;">${st.subtitle}</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button onclick="teleportToStation('${st.id}')" style="background:#4F46E5; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-weight:800; font-size:12px; cursor:pointer;">🚀 Teleport</button>
+              <button onclick="closeModal('teleport-modal'); openStationModal(STATIONS_DATA.find(s=>s.id==='${st.id}'))" style="background:#10B981; color:#fff; border:none; padding:7px 12px; border-radius:8px; font-weight:800; font-size:12px; cursor:pointer;">📖 Baca</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      openModal('teleport-modal');
+    }
+
+    function teleportToStation(stationId) {
+      const st = STATIONS_DATA.find(s => s.id === stationId);
+      if (!st || !playerGroup) return;
+      playerGroup.position.set(st.pos.x, 0, st.pos.z + 4.5);
+      closeModal('teleport-modal');
+      showToast(`🚀 Berpindah ke ${st.name}`, st.icon);
+    }
+
+    /* Wardrobe Modal */
+    function openWardrobeModal() {
+      const colorGrid = document.getElementById('wardrobe-color-grid');
+      colorGrid.innerHTML = COSTUME_COLORS.map(c => `
+        <div class="wardrobe-item ${state.playerColor === c.hex ? 'active' : ''}" onclick="setAvatarColor('${c.hex}')">
+          <div class="wardrobe-preview" style="background:${c.hex};">👕</div>
+          <div class="wardrobe-label">${c.name}</div>
+        </div>
+      `).join('');
+
+      const hatGrid = document.getElementById('wardrobe-hat-grid');
+      hatGrid.innerHTML = HAT_OPTIONS.map(h => `
+        <div class="wardrobe-item ${state.playerHat === h.id ? 'active' : ''}" onclick="setAvatarHat('${h.id}')">
+          <div class="wardrobe-preview" style="background:#1e293b;">${h.icon}</div>
+          <div class="wardrobe-label">${h.name}</div>
+        </div>
+      `).join('');
+
+      openModal('wardrobe-modal');
+    }
+
+    function setAvatarColor(hex) {
+      state.playerColor = hex;
+      updatePlayerAvatarAppearance();
+      renderScoreboard();
+      publishPlayerState();
+      openWardrobeModal();
+    }
+
+    function setAvatarHat(hatId) {
+      state.playerHat = hatId;
+      updatePlayerAvatarAppearance();
+      openWardrobeModal();
+    }
+
+    /* Leaderboard / Podium Modal */
+    function openLeaderboardModal() {
+      const sorted = [...state.partyMembers].sort((a, b) => b.score - a.score);
+      const top3 = [sorted[1], sorted[0], sorted[2]]; // 2nd, 1st, 3rd visual layout
+      const heights = [105, 145, 80];
+      const bgColors = [
+        'linear-gradient(180deg, #94A3B8, #475569)',
+        'linear-gradient(180deg, #FBBF24, #D97706)',
+        'linear-gradient(180deg, #D97706, #92400E)'
+      ];
+      const medals = ['🥈', '🥇', '🥉'];
+
+      document.getElementById('podium-container').innerHTML = top3.map((m, idx) => {
+        if (!m) return '';
+        return `
+          <div class="podium-col">
+            <div class="podium-name">${escapeHtml(m.name)}</div>
+            <div class="podium-score">${m.score} pts</div>
+            <div class="podium-bar" style="height:${heights[idx]}px; background:${bgColors[idx]};">${medals[idx]}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('rank-list-container').innerHTML = sorted.map((m, i) => `
+        <div class="rank-list-item">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <strong style="color:#FBBF24; width:22px;">#${i + 1}</strong>
+            <span class="color-dot" style="background:${m.color};"></span>
+            <span style="font-weight:800;">${escapeHtml(m.name)} ${m.isSelf ? '(Kamu)' : ''}</span>
+          </div>
+          <span style="font-weight:900; color:#38BDF8;">${m.score} Poin</span>
+        </div>
+      `).join('');
+
+      openModal('leaderboard-modal');
+    }
+
+    /* E-Certificate Canvas & PDF Generator */
+    function openCertificateModal() {
+      drawCertificateCanvas();
+      openModal('certificate-modal');
+    }
+
+    function drawCertificateCanvas() {
+      const canvas = document.getElementById('certificate-canvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // Background gradient
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.5, '#1e1b4b');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Gold ornamental border
+      ctx.strokeStyle = '#FBBF24';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(20, 20, w - 40, h - 40);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(34, 34, w - 68, h - 68);
+
+      // Header text
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = 'bold 20px Nunito, sans-serif';
+      ctx.fillText('ENGLISH READING ACHIEVEMENT • KELAS 9 SMP', w / 2, 92);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 40px Nunito, sans-serif';
+      ctx.fillText('E-SERTIFIKAT PENGHARGAAN', w / 2, 148);
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '600 18px Nunito, sans-serif';
+      ctx.fillText('Diberikan dengan bangga kepada:', w / 2, 200);
+
+      // Student Name
+      ctx.fillStyle = '#38BDF8';
+      ctx.font = '900 42px Nunito, sans-serif';
+      ctx.fillText(state.playerName, w / 2, 262);
+
+      // Underline
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 210, 278);
+      ctx.lineTo(w / 2 + 210, 278);
+      ctx.stroke();
+
+      // Description
+      ctx.fillStyle = '#E2E8F0';
+      ctx.font = '600 17px Nunito, sans-serif';
+      ctx.fillText('Telah berpartisipasi aktif dalam Petualangan Reading Narrative Text 3D', w / 2, 322);
+      ctx.fillStyle = '#A5B4FC';
+      ctx.font = 'bold 17px Nunito, sans-serif';
+      ctx.fillText('Materi: Timun Mas, Malin Kundang, dan Sangkuriang', w / 2, 352);
+
+      // Score Badge
+      const predikat = state.score >= 250 ? 'MASTER READER' : (state.score >= 120 ? 'GREAT EXPLORER' : 'ACTIVE LEARNER');
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
+      ctx.fillRect(w / 2 - 190, 382, 380, 54);
+      ctx.strokeStyle = '#10B981';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(w / 2 - 190, 382, 380, 54);
+
+      ctx.fillStyle = '#6EE7B7';
+      ctx.font = '900 20px Nunito, sans-serif';
+      ctx.fillText(`SKOR: ${state.score} POIN  •  ${predikat}`, w / 2, 416);
+
+      // Footer
+      const today = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 14px Nunito, sans-serif';
+      ctx.fillText(`Room: ${state.roomCode}  |  Pos Selesai: ${state.completedStations.size}/4  |  Tanggal: ${today}`, w / 2, 488);
+    }
+
+    function downloadCertificatePDF() {
+      try {
+        drawCertificateCanvas();
+        const canvas = document.getElementById('certificate-canvas');
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'landscape', unit: 'px', format: [800, 560] });
+        pdf.addImage(imgData, 'PNG', 0, 0, 800, 560);
+        pdf.save(`Sertifikat_NarrativeText_${state.playerName.replace(/\s+/g, '_')}.pdf`);
+        showToast('📥 E-Sertifikat PDF berhasil diunduh!', '🎓');
+      } catch (e) {
+        downloadCertificatePNG();
+      }
+    }
+
+    function downloadCertificatePNG() {
+      drawCertificateCanvas();
+      const canvas = document.getElementById('certificate-canvas');
+      const link = document.createElement('a');
+      link.download = `Sertifikat_NarrativeText_${state.playerName.replace(/\s+/g, '_')}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('🖼️ Gambar E-Sertifikat berhasil disimpan!', '🎓');
+    }
+
+    /* =========================================================================
+       7. THREE.JS 3D ROBLOX-STYLE WORLD ENGINE
+       ========================================================================= */
+    let scene, camera, renderer;
+    let playerGroup, torsoMesh, leftArm, rightArm, leftLeg, rightLeg, hatGroup;
+    let stationMeshes = [];
+    let floatingCrystals = [];
+
+    // Movement & Camera State
+    const keys = { w: false, a: false, s: false, d: false };
+    const joyVec = { x: 0, y: 0 };
+    let playerVelY = 0;
+    let isGrounded = true;
+    let walkTime = 0;
+    let camYaw = 0;
+    let camPitch = 0.32;
+    let isDraggingCam = false;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+
+    function initThreeWorld() {
+      const canvas = document.getElementById('game-canvas');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0f172a);
+      scene.fog = new THREE.FogExp2(0x0f172a, 0.011);
+
+      camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 250);
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+
+      // Lighting
+      const ambient = new THREE.AmbientLight(0xcbd5e1, 0.75);
+      scene.add(ambient);
+
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.1);
+      dirLight.position.set(30, 50, 25);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      scene.add(dirLight);
+
+      // Stylized Ground Plaza
+      const groundGeo = new THREE.PlaneGeometry(140, 140);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      scene.add(ground);
+
+      // Grid lines for Roblox-style baseplate feel
+      const gridHelper = new THREE.GridHelper(120, 40, 0x4f46e5, 0x334155);
+      gridHelper.position.y = 0.02;
+      scene.add(gridHelper);
+
+      // Center Spawn Pad
+      const padGeo = new THREE.CylinderGeometry(4.5, 5, 0.3, 24);
+      const padMat = new THREE.MeshStandardMaterial({ color: 0x312e81, emissive: 0x1e1b4b });
+      const spawnPad = new THREE.Mesh(padGeo, padMat);
+      spawnPad.position.y = 0.15;
+      scene.add(spawnPad);
+
+      // Build 4 Narrative Text Story Stations
+      buildStations();
+
+      // Decorative Low-Poly Trees & Mountains around perimeter
+      buildEnvironmentProps();
+
+      // Build Roblox-style Blocky Player Avatar
+      buildPlayerAvatar();
+
+      window.addEventListener('resize', onWindowResize);
+      setupControls();
+    }
+
+    function createTextSprite(text, bgColor = '#1e293b', borderColor = '#818cf8') {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.roundRect(16, 20, 480, 88, 24);
+      ctx.fill();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px Nunito, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 65);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sprite = new THREE.Sprite(mat);
+      sprite.scale.set(7.5, 1.9, 1);
+      return sprite;
+    }
+
+    function buildStations() {
+      STATIONS_DATA.forEach(st => {
+        const group = new THREE.Group();
+        group.position.set(st.pos.x, 0, st.pos.z);
+
+        // Glowing Platform Ring
+        const baseGeo = new THREE.CylinderGeometry(3.8, 4.2, 0.4, 24);
+        const baseMat = new THREE.MeshStandardMaterial({ color: st.color, roughness: 0.4, metalness: 0.2 });
+        const base = new THREE.Mesh(baseGeo, baseMat);
+        base.position.y = 0.2;
+        base.receiveShadow = true;
+        group.add(base);
+
+        // Thematic 3D Landmark per Story
+        if (st.id === 'timun_mas') {
+          // Golden Cucumber Orb
+          const orb = new THREE.Mesh(
+            new THREE.SphereGeometry(1.3, 16, 16),
+            new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.4 })
+          );
+          orb.scale.set(0.85, 1.35, 0.85);
+          orb.position.y = 2.6;
+          group.add(orb);
+          floatingCrystals.push(orb);
+        } else if (st.id === 'malin_kundang') {
+          // Stylized Wooden Ship Hull
+          const hull = new THREE.Mesh(
+            new THREE.BoxGeometry(3.6, 1.1, 1.8),
+            new THREE.MeshStandardMaterial({ color: 0x92400e })
+          );
+          hull.position.y = 1.6;
+          group.add(hull);
+          const mast = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.12, 0.12, 3.2),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+          );
+          mast.position.y = 3.2;
+          group.add(mast);
+          const sail = new THREE.Mesh(
+            new THREE.BoxGeometry(1.8, 1.8, 0.1),
+            new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.3 })
+          );
+          sail.position.set(0.6, 3.4, 0);
+          group.add(sail);
+          floatingCrystals.push(sail);
+        } else if (st.id === 'sangkuriang') {
+          // Mount Tangkuban Perahu (Inverted Boat Mountain)
+          const mount = new THREE.Mesh(
+            new THREE.ConeGeometry(2.6, 2.8, 6),
+            new THREE.MeshStandardMaterial({ color: 0x059669, flatShading: true })
+          );
+          mount.position.y = 1.8;
+          group.add(mount);
+          const boatTop = new THREE.Mesh(
+            new THREE.BoxGeometry(2.4, 0.7, 1.2),
+            new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x047857, emissiveIntensity: 0.35 })
+          );
+          boatTop.position.y = 3.5;
+          group.add(boatTop);
+          floatingCrystals.push(boatTop);
+        } else {
+          // Guide Monument Crystal
+          const crystal = new THREE.Mesh(
+            new THREE.OctahedronGeometry(1.2),
+            new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4f46e5, emissiveIntensity: 0.5 })
+          );
+          crystal.position.y = 2.6;
+          group.add(crystal);
+          floatingCrystals.push(crystal);
+        }
+
+        // Floating Label Sprite
+        const label = createTextSprite(`${st.icon} ${st.name}`, 'rgba(15, 23, 42, 0.92)', st.themeHex);
+        label.position.y = 5.4;
+        group.add(label);
+
+        scene.add(group);
+        stationMeshes.push({ station: st, group });
+      });
+    }
+
+    function buildEnvironmentProps() {
+      const treePositions = [
+        [-32, -26], [-25, -30], [28, -28], [35, -18],
+        [-36, 18], [36, 20], [-20, 32], [22, 34]
+      ];
+      treePositions.forEach(([x, z]) => {
+        const tree = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.4, 0.55, 2.5, 8),
+          new THREE.MeshStandardMaterial({ color: 0x78350f })
+        );
+        trunk.position.y = 1.25;
+        tree.add(trunk);
+
+        const leaves = new THREE.Mesh(
+          new THREE.ConeGeometry(2.1, 4.2, 7),
+          new THREE.MeshStandardMaterial({ color: 0x15803d, flatShading: true })
+        );
+        leaves.position.y = 4.2;
+        tree.add(leaves);
+
+        tree.position.set(x, 0, z);
+        scene.add(tree);
+      });
+    }
+
+    function buildPlayerAvatar() {
+      playerGroup = new THREE.Group();
+
+      // Head
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.95, 0.95, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a })
+      );
+      head.position.y = 2.85;
+      head.castShadow = true;
+      playerGroup.add(head);
+
+      // Eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), eyeMat);
+      leftEye.position.set(-0.2, 2.95, 0.48);
+      const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), eyeMat);
+      rightEye.position.set(0.2, 2.95, 0.48);
+      playerGroup.add(leftEye, rightEye);
+
+      // Hat container
+      hatGroup = new THREE.Group();
+      hatGroup.position.y = 3.35;
+      playerGroup.add(hatGroup);
+
+      // Torso
+      torsoMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 1.3, 0.65),
+        new THREE.MeshStandardMaterial({ color: state.playerColor })
+      );
+      torsoMesh.position.y = 1.75;
+      torsoMesh.castShadow = true;
+      playerGroup.add(torsoMesh);
+
+      // Arms
+      const armMat = new THREE.MeshStandardMaterial({ color: 0xfde68a });
+      leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), armMat);
+      leftArm.position.set(-0.85, 1.75, 0);
+      rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), armMat);
+      rightArm.position.set(0.85, 1.75, 0);
+      playerGroup.add(leftArm, rightArm);
+
+      // Legs
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+      leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.5), legMat);
+      leftLeg.position.set(-0.32, 0.55, 0);
+      rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.1, 0.5), legMat);
+      rightLeg.position.set(0.32, 0.55, 0);
+      playerGroup.add(leftLeg, rightLeg);
+
+      scene.add(playerGroup);
+    }
+
+    function updatePlayerAvatarAppearance() {
+      if (!torsoMesh || !hatGroup) return;
+      torsoMesh.material.color.set(state.playerColor);
+
+      // Rebuild hat
+      while (hatGroup.children.length > 0) hatGroup.remove(hatGroup.children[0]);
+      if (state.playerHat === 'crown') {
+        const crown = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.45, 0.45, 6),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309 })
+        );
+        crown.position.y = 0.22;
+        hatGroup.add(crown);
+      } else if (state.playerHat === 'cap') {
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(1.05, 0.35, 1.05),
+          new THREE.MeshStandardMaterial({ color: 0x3b82f6 })
+        );
+        cap.position.y = 0.15;
+        hatGroup.add(cap);
+      } else if (state.playerHat === 'grad') {
+        const board = new THREE.Mesh(
+          new THREE.BoxGeometry(1.3, 0.12, 1.3),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a })
+        );
+        board.position.y = 0.25;
+        hatGroup.add(board);
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /* =========================================================================
+       8. INPUT CONTROLS (KEYBOARD, MOUSE DRAG, JOYSTICK, D-PAD, VOICE)
+       ========================================================================= */
+    function setupControls() {
+      // Keyboard
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') keys.w = true;
+        if (k === 's' || k === 'arrowdown') keys.s = true;
+        if (k === 'a' || k === 'arrowleft') keys.a = true;
+        if (k === 'd' || k === 'arrowright') keys.d = true;
+        if (k === ' ') triggerJump();
+        if (k === 'e' && state.nearbyStation) triggerNearbyStation();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'w' || k === 'arrowup') keys.w = false;
+        if (k === 's' || k === 'arrowdown') keys.s = false;
+        if (k === 'a' || k === 'arrowleft') keys.a = false;
+        if (k === 'd' || k === 'arrowright') keys.d = false;
+      });
+
+      // Mouse / Touch camera orbit on canvas
+      const canvas = document.getElementById('game-canvas');
+      canvas.addEventListener('mousedown', (e) => {
+        isDraggingCam = true;
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+      });
+      window.addEventListener('mouseup', () => { isDraggingCam = false; });
+      window.addEventListener('mousemove', (e) => {
+        if (!isDraggingCam) return;
+        camYaw -= (e.clientX - lastPointerX) * 0.006;
+        camPitch = Math.max(0.1, Math.min(0.85, camPitch + (e.clientY - lastPointerY) * 0.005));
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+      });
+
+      // Camera Rotate Buttons
+      document.getElementById('btn-cam-left').addEventListener('click', () => { camYaw += 0.45; });
+      document.getElementById('btn-cam-right').addEventListener('click', () => { camYaw -= 0.45; });
+      document.getElementById('btn-jump').addEventListener('click', triggerJump);
+
+      // Voice Push-to-Talk simulation
+      const voiceBtn = document.getElementById('btn-voice-ptt');
+      const startVoice = () => {
+        voiceBtn.classList.add('recording');
+        showVoiceBanner(`${state.playerName} sedang berbicara...`);
+        if (state.mqttClient && state.mqttClient.connected) {
+          state.mqttClient.publish(`roblox_cerdas_narrative_9smp/${state.roomCode}/voice`, JSON.stringify({
+            senderId: state.mqttClient.options.clientId,
+            name: state.playerName
+          }));
+        }
+      };
+      const stopVoice = () => voiceBtn.classList.remove('recording');
+      voiceBtn.addEventListener('mousedown', startVoice);
+      voiceBtn.addEventListener('mouseup', stopVoice);
+      voiceBtn.addEventListener('mouseleave', stopVoice);
+      voiceBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startVoice(); });
+      voiceBtn.addEventListener('touchend', stopVoice);
+
+      // D-Pad buttons
+      document.querySelectorAll('.dpad-btn').forEach(btn => {
+        const dir = btn.dataset.dir;
+        const setDir = (val) => {
+          if (dir === 'up') keys.w = val;
+          if (dir === 'down') keys.s = val;
+          if (dir === 'left') keys.a = val;
+          if (dir === 'right') keys.d = val;
+          btn.classList.toggle('pressed', val);
+        };
+        btn.addEventListener('mousedown', () => setDir(true));
+        btn.addEventListener('mouseup', () => setDir(false));
+        btn.addEventListener('mouseleave', () => setDir(false));
+        btn.addEventListener('touchstart', (e) => { e.preventDefault(); setDir(true); });
+        btn.addEventListener('touchend', () => setDir(false));
+      });
+
+      // Virtual Joystick
+      const zone = document.getElementById('joystick-zone');
+      const handle = document.getElementById('joystick-handle');
+      let joyActive = false;
+
+      const updateJoy = (clientX, clientY) => {
+        const rect = zone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const maxR = 38;
+        const dist = Math.hypot(dx, dy);
+        if (dist > maxR) {
+          dx = (dx / dist) * maxR;
+          dy = (dy / dist) * maxR;
+        }
+        handle.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        joyVec.x = dx / maxR;
+        joyVec.y = dy / maxR;
+      };
+
+      const resetJoy = () => {
+        joyActive = false;
+        handle.style.transform = 'translate(-50%, -50%)';
+        joyVec.x = 0;
+        joyVec.y = 0;
+      };
+
+      zone.addEventListener('mousedown', (e) => { joyActive = true; updateJoy(e.clientX, e.clientY); });
+      window.addEventListener('mousemove', (e) => { if (joyActive) updateJoy(e.clientX, e.clientY); });
+      window.addEventListener('mouseup', () => { if (joyActive) resetJoy(); });
+
+      zone.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        joyActive = true;
+        updateJoy(e.touches[0].clientX, e.touches[0].clientY);
+      });
+      zone.addEventListener('touchmove', (e) => {
+        if (!joyActive) return;
+        e.preventDefault();
+        updateJoy(e.touches[0].clientX, e.touches[0].clientY);
+      });
+      zone.addEventListener('touchend', resetJoy);
+    }
+
+    function triggerJump() {
+      if (isGrounded) {
+        playerVelY = 0.28;
+        isGrounded = false;
+      }
+    }
+
+    /* =========================================================================
+       9. MAIN GAME LOOP & MINI-RADAR
+       ========================================================================= */
+    function drawMiniRadar() {
+      const rCanvas = document.getElementById('radar-canvas');
+      const ctx = rCanvas.getContext('2d');
+      const w = rCanvas.width;
+      const h = rCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const scale = 1.25;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Radar circles
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Draw stations
+      STATIONS_DATA.forEach(st => {
+        const dx = (st.pos.x - playerGroup.position.x) * scale;
+        const dz = (st.pos.z - playerGroup.position.z) * scale;
+        const px = Math.max(8, Math.min(w - 8, cx + dx));
+        const py = Math.max(8, Math.min(h - 8, cy + dz));
+
+        ctx.fillStyle = state.completedStations.has(st.id) ? '#10B981' : st.themeHex;
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Player center dot
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const time = performance.now() * 0.002;
+
+      // Animate floating station landmarks
+      floatingCrystals.forEach((mesh, i) => {
+        mesh.rotation.y += 0.015;
+        mesh.position.y += Math.sin(time + i) * 0.004;
+      });
+
+      if (playerGroup) {
+        // Calculate movement vector
+        let moveX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joyVec.x;
+        let moveZ = (keys.s ? 1 : 0) - (keys.w ? 1 : 0) + joyVec.y;
+
+        const mag = Math.hypot(moveX, moveZ);
+        if (mag > 0.05) {
+          if (mag > 1) { moveX /= mag; moveZ /= mag; }
+          const speed = 0.24;
+
+          // Move relative to camera yaw
+          const sinY = Math.sin(camYaw);
+          const cosY = Math.cos(camYaw);
+          const worldDX = (moveX * cosY + moveZ * sinY) * speed;
+          const worldDZ = (-moveX * sinY + moveZ * cosY) * speed;
+
+          playerGroup.position.x = Math.max(-52, Math.min(52, playerGroup.position.x + worldDX));
+          playerGroup.position.z = Math.max(-52, Math.min(52, playerGroup.position.z + worldDZ));
+
+          // Face movement direction
+          playerGroup.rotation.y = Math.atan2(worldDX, worldDZ);
+
+          // Walking limb animation
+          walkTime += 0.22;
+          leftLeg.rotation.x = Math.sin(walkTime) * 0.65;
+          rightLeg.rotation.x = -Math.sin(walkTime) * 0.65;
+          leftArm.rotation.x = -Math.sin(walkTime) * 0.55;
+          rightArm.rotation.x = Math.sin(walkTime) * 0.55;
+        } else {
+          leftLeg.rotation.x *= 0.8;
+          rightLeg.rotation.x *= 0.8;
+          leftArm.rotation.x *= 0.8;
+          rightArm.rotation.x *= 0.8;
+        }
+
+        // Jump physics
+        if (!isGrounded) {
+          playerGroup.position.y += playerVelY;
+          playerVelY -= 0.015;
+          if (playerGroup.position.y <= 0) {
+            playerGroup.position.y = 0;
+            playerVelY = 0;
+            isGrounded = true;
+          }
+        }
+
+        // Third-person smooth camera follow
+        const camDist = 11.5;
+        const targetCamX = playerGroup.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        const targetCamY = playerGroup.position.y + 3.2 + Math.sin(camPitch) * camDist;
+        const targetCamZ = playerGroup.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+
+        camera.position.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), 0.12);
+        camera.lookAt(playerGroup.position.x, playerGroup.position.y + 2.2, playerGroup.position.z);
+
+        // Proximity detection for Narrative Text Stations
+        let foundStation = null;
+        for (const st of STATIONS_DATA) {
+          const d = Math.hypot(playerGroup.position.x - st.pos.x, playerGroup.position.z - st.pos.z);
+          if (d < 6.2) {
+            foundStation = st;
+            break;
+          }
+        }
+        state.nearbyStation = foundStation;
+
+        const promptEl = document.getElementById('interact-prompt');
+        if (foundStation) {
+          document.getElementById('interact-prompt-text').textContent = `Buka ${foundStation.name}`;
+          promptEl.classList.add('show');
+        } else {
+          promptEl.classList.remove('show');
+        }
+
+        drawMiniRadar();
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    // Start Three.js engine when page finishes loading
+    window.onload = function () {
+      initThreeWorld();
+      animate();
+    };
+  </script>
+</body>
+</html>
