@@ -1509,7 +1509,7 @@
     </div>
 
     <div class="hud-footnote">
-      <span>Roblox Cerdas 3D</span> &bull; Bahasa Inggris Kelas 9 SMP: Reading Narrative Text (Timun Mas, Malin Kundang &amp; Sangkuriang)
+      <span>Roblox Cerdas 3D</span> &bull; Bahasa Inggris Kelas 9 SMP: Reading Narrative Text (Timun Mas, Malin Kundang &amp; Sangkuriang) &bull; Pengembang: <span>Mingga Ria Hadi: XN</span>
     </div>
   </div>
 
@@ -3636,6 +3636,7 @@
     function setupControls() {
       // Keyboard Controls
       window.addEventListener('keydown', (e) => {
+        if (!e.key) return;
         if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
         const k = e.key.toLowerCase();
         if (k === 'w' || k === 'arrowup') keys.w = true;
@@ -3647,6 +3648,7 @@
       });
 
       window.addEventListener('keyup', (e) => {
+        if (!e.key) return;
         const k = e.key.toLowerCase();
         if (k === 'w' || k === 'arrowup') keys.w = false;
         if (k === 's' || k === 'arrowdown') keys.s = false;
